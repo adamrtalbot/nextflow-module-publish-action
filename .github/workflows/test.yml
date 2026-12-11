@@ -13,7 +13,8 @@ jobs:
       - id: publish
         uses: ./
         with:
-          path: test/modules
+          path: |
+            test/modules/testorg/hello
           dry-run: true
       - name: Check output
         env:

@@ -2,7 +2,7 @@
 
 A GitHub Action that publishes Nextflow modules to the [Nextflow module registry](https://registry.nextflow.io) with `nextflow module publish`.
 
-The action finds every folder under `path` that contains a `meta.yml` and a `main.nf` and publishes each one. If any module fails to publish, including a version the registry already has, the job fails.
+The action finds every folder under each `path` entry that contains a `meta.yml` and a `main.nf` and publishes each one. If any module fails to publish, including a version the registry already has, the job fails.
 
 ## Usage
 
@@ -26,6 +26,10 @@ jobs:
       - uses: adamrtalbot/nextflow-module-publish-action@main
         with:
           token: ${{ secrets.NXF_REGISTRY_TOKEN }}
+          # Modules to publish, one per line. A parent folder publishes every module under it.
+          path: |
+            modules/myorg/hello
+            modules/myorg/goodbye
           # Validate on pull requests, publish on merge
           dry-run: ${{ github.event_name == 'pull_request' }}
 ```
@@ -37,7 +41,7 @@ GitHub withholds secrets from fork pull requests, so run those in dry-run mode a
 | Input | Default | Description |
 | --- | --- | --- |
 | `token` | | Registry access token. Required unless `dry-run` is true. |
-| `path` | `modules` | Directory searched for modules. |
+| `path` | `modules` | Folders to publish, one per line. Each entry can be a single module or a parent folder. |
 | `dry-run` | `false` | Validate without uploading. |
 | `schema` | | URL or local path of a JSON schema to validate `meta.yml` against, instead of the registry default. |
 | `nextflow-version` | `latest-stable` | Nextflow version to install. |

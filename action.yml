@@ -10,7 +10,7 @@ inputs:
     required: false
     default: ""
   path:
-    description: Directory searched for modules (any folder with a meta.yml and main.nf).
+    description: One or more directories, one per line, searched for modules (any folder with a meta.yml and main.nf).
     required: false
     default: modules
   dry-run:

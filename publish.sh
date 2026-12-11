@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Publish every module under $MODULES_PATH. Any failure, including an already-published version, fails the run.
+# Publish every module under each line of $MODULES_PATH. Any failure, including an already-published version, fails the run.
 set -uo pipefail
 
 # Top-level scalar from meta.yml, quotes stripped.
@@ -7,6 +7,17 @@ field() { awk -v k="$1" '$0 ~ "^"k":" { sub("^"k":[ ]*", ""); gsub(/["\047]/, ""
 
 published=()
 failed=0
+
+metas=()
+while IFS= read -r p; do
+  [[ -n "${p// }" ]] || continue
+  found=$(find "$p" -name meta.yml -not -path '*/.*' 2>/dev/null)
+  if [[ -z "$found" ]]; then
+    echo "::error::No module found at $p"
+    failed=1
+  fi
+  while IFS= read -r m; do [[ -n "$m" ]] && metas+=("$m"); done <<< "$found"
+done <<< "$MODULES_PATH"
 
 while IFS= read -r meta; do
   dir=$(dirname "$meta")
@@ -25,7 +36,7 @@ while IFS= read -r meta; do
     failed=1
   fi
   echo "::endgroup::"
-done < <(find "$MODULES_PATH" -name meta.yml -not -path '*/.*' | sort)
+done < <(printf '%s\n' "${metas[@]}" | sort -u)
 
 echo "published=${published[*]:-}" >> "${GITHUB_OUTPUT:-/dev/null}"
 echo "Published: ${published[*]:-none}"
