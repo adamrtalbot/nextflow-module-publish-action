@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Publish every module under $MODULES_PATH whose name@version is not yet in the registry.
+# Publish every module under $MODULES_PATH. Any failure, including an already-published version, fails the run.
 set -uo pipefail
 
 # Top-level scalar from meta.yml, quotes stripped.
@@ -13,12 +13,6 @@ while IFS= read -r meta; do
   [[ -f "$dir/main.nf" ]] || continue
   name=$(field name "$meta")
   version=$(field version "$meta")
-
-  # ponytail: any lookup failure (not just 404) means "try to publish"; publish then fails loudly if it was a network error.
-  if [[ -n "$version" ]] && nextflow module view "$name" -version "$version" >/dev/null 2>&1; then
-    echo "$name@$version already published, skipping"
-    continue
-  fi
 
   echo "::group::$dir"
   args=("$dir")

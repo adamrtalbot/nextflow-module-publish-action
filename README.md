@@ -2,7 +2,7 @@
 
 A GitHub Action that publishes Nextflow modules to the [Nextflow module registry](https://registry.nextflow.io) with `nextflow module publish`.
 
-The action finds every folder under `path` that contains a `meta.yml` and a `main.nf`, then reads `name` and `version` from each `meta.yml`. It skips versions the registry already has and publishes the rest. To release a module, bump `version` in its `meta.yml` and merge.
+The action finds every folder under `path` that contains a `meta.yml` and a `main.nf` and publishes each one. If any module fails to publish, including a version the registry already has, the job fails.
 
 ## Usage
 
