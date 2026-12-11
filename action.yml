@@ -13,9 +13,9 @@ inputs:
     required: false
     default: ""
   dry-run:
-    description: Validate the module without uploading.
+    description: Validate the module without uploading. Set to false to publish.
     required: false
-    default: "false"
+    default: "true"
   schema:
     description: URL or local path of a JSON schema to validate meta.yml against, instead of the registry default.
     required: false

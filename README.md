@@ -33,7 +33,7 @@ jobs:
         with:
           path: ${{ matrix.module }}
           token: ${{ secrets.NXF_REGISTRY_TOKEN }}
-          # Validate on pull requests, publish on merge
+          # Validate on pull requests, publish on push to main
           dry-run: ${{ github.event_name == 'pull_request' }}
 ```
 
@@ -44,8 +44,8 @@ GitHub withholds secrets from fork pull requests, so run those in dry-run mode a
 | Input | Default | Description |
 | --- | --- | --- |
 | `path` | | Path to the module directory. Required. |
-| `token` | | Registry access token. Required unless `dry-run` is true. |
-| `dry-run` | `false` | Validate without uploading. |
+| `token` | | Registry access token. Required when `dry-run` is false. |
+| `dry-run` | `true` | Validate without uploading. Set to `false` to publish. |
 | `schema` | | URL or local path of a JSON schema to validate `meta.yml` against, instead of the registry default. |
 | `nextflow-version` | `latest-stable` | Nextflow version to install. |
 
