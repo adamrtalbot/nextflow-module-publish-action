@@ -56,7 +56,3 @@ Each module needs what `nextflow module publish` requires:
 - `meta.yml` with `name` (as `namespace/name`), `version`, `description` and `license`, valid against the [module schema](https://github.com/nextflow-io/schemas)
 
 `nextflow module create` scaffolds a valid module, and `nextflow module spec` generates `meta.yml` from an existing `main.nf`.
-
-## nf-core modules
-
-The action skips any module with no `version` in `meta.yml` and logs a warning, which covers stock nf-core modules. An nf-core module has no `version`, `license` or `README.md`, and its output and topic blocks fail the registry schema, even after `nextflow module spec`. Convert the `meta.yml` to the registry format before publishing one.
