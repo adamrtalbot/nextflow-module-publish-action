@@ -1,21 +1,50 @@
-name: Publish Nextflow module
-description: Publish one Nextflow module to the Nextflow module registry with nextflow module publish.
+name: Publish Nextflow modules
+description: Find, validate and publish Nextflow modules to the Nextflow module registry, optionally only the ones that changed.
 branding:
   icon: upload-cloud
   color: green
 
 inputs:
   path:
-    description: Path to the module directory (the folder containing main.nf and meta.yml).
-    required: true
+    description: Module directories or parent folders to search, one per line.
+    required: false
+    default: modules
+  changed-only:
+    description: Only select modules with files changed since the base commit (PR base, previous push, or `since`).
+    required: false
+    default: "false"
+  since:
+    description: Commit or ref to diff against when changed-only is true. Defaults to the PR base or the previous push.
+    required: false
+    default: ""
   token:
-    description: Nextflow registry access token. Store it as a repository secret.
+    description: Nextflow registry access token. Required when dry-run is false.
     required: false
     default: ""
   dry-run:
-    description: Validate the module without uploading. Set to false to publish.
+    description: Validate without uploading. Set to false to publish.
     required: false
     default: "true"
+  if-exists:
+    description: What to do when name@version is already in the registry, `fail` or `skip`.
+    required: false
+    default: fail
+  list-only:
+    description: Only select modules and set the `modules` output, e.g. to feed a matrix. Nothing is validated or published.
+    required: false
+    default: "false"
+  namespace:
+    description: Override the namespace of every selected module (applied to a temporary copy).
+    required: false
+    default: ""
+  version:
+    description: Override the version of every selected module (applied to a temporary copy).
+    required: false
+    default: ""
+  license:
+    description: Override the license of every selected module (applied to a temporary copy).
+    required: false
+    default: ""
   schema:
     description: URL or local path of a JSON schema to validate meta.yml against, instead of the registry default.
     required: false
@@ -25,21 +54,40 @@ inputs:
     required: false
     default: latest-stable
 
+outputs:
+  modules:
+    description: JSON array of selected module directories.
+    value: ${{ steps.run.outputs.modules }}
+  published:
+    description: JSON array of name@version published by this run.
+    value: ${{ steps.run.outputs.published }}
+  results:
+    description: JSON array of {path, name, version, result} for every selected module.
+    value: ${{ steps.run.outputs.results }}
+
 runs:
   using: composite
   steps:
-    - uses: nf-core/setup-nextflow@v3
+    - if: inputs.list-only != 'true'
+      uses: nf-core/setup-nextflow@v3
       with:
         version: ${{ inputs.nextflow-version }}
 
-    - shell: bash
+    - id: run
+      shell: bash
       env:
+        MODULE_PATHS: ${{ inputs.path }}
+        CHANGED_ONLY: ${{ inputs.changed-only }}
+        SINCE: ${{ inputs.since }}
         NXF_REGISTRY_TOKEN: ${{ inputs.token }}
-        MODULE_PATH: ${{ inputs.path }}
         DRY_RUN: ${{ inputs.dry-run }}
+        IF_EXISTS: ${{ inputs.if-exists }}
+        LIST_ONLY: ${{ inputs.list-only }}
+        NAMESPACE: ${{ inputs.namespace }}
+        VERSION: ${{ inputs.version }}
+        LICENSE: ${{ inputs.license }}
         SCHEMA: ${{ inputs.schema }}
-      run: |
-        args=("$MODULE_PATH")
-        [[ "$DRY_RUN" == "true" ]] && args+=(-dry-run)
-        [[ -n "$SCHEMA" ]] && args+=(-schema "$SCHEMA")
-        nextflow module publish "${args[@]}"
+        EVENT_NAME: ${{ github.event_name }}
+        PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        PUSH_BEFORE_SHA: ${{ github.event.before }}
+      run: ${{ github.action_path }}/src/publish.sh
