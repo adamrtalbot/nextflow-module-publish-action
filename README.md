@@ -1,8 +1,8 @@
-# Publish Nextflow modules
+# Publish Nextflow module
 
-A GitHub Action that publishes Nextflow modules to the [Nextflow module registry](https://registry.nextflow.io) with `nextflow module publish`.
+A GitHub Action that publishes a Nextflow module to the [Nextflow module registry](https://registry.nextflow.io) with `nextflow module publish`.
 
-The action finds every folder under each `path` entry that contains a `meta.yml` and a `main.nf` and publishes each one. If any module fails to publish, including a version the registry already has, the job fails.
+Each run publishes one module, exactly as its `meta.yml` describes it. If the publish fails for any reason, including a version the registry already has, the step fails. To publish several modules, use a matrix: each module gets its own job, and "Re-run failed jobs" retries only the ones that failed.
 
 ## Usage
 
@@ -21,36 +21,33 @@ on:
 jobs:
   publish:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        module:
+          - modules/myorg/hello
+          - modules/myorg/goodbye
     steps:
       - uses: actions/checkout@v7
       - uses: adamrtalbot/nextflow-module-publish-action@main
         with:
+          path: ${{ matrix.module }}
           token: ${{ secrets.NXF_REGISTRY_TOKEN }}
-          # Modules to publish, one per line. A parent folder publishes every module under it.
-          path: |
-            modules/myorg/hello
-            modules/myorg/goodbye
           # Validate on pull requests, publish on merge
           dry-run: ${{ github.event_name == 'pull_request' }}
 ```
 
-GitHub withholds secrets from fork pull requests, so run those in dry-run mode as shown above.
+GitHub withholds secrets from fork pull requests, so run those in dry-run mode as shown above. `fail-fast: false` stops one failed module from cancelling the others.
 
 ## Inputs
 
 | Input | Default | Description |
 | --- | --- | --- |
+| `path` | | Path to the module directory. Required. |
 | `token` | | Registry access token. Required unless `dry-run` is true. |
-| `path` | `modules` | Folders to publish, one per line. Each entry can be a single module or a parent folder. |
 | `dry-run` | `false` | Validate without uploading. |
 | `schema` | | URL or local path of a JSON schema to validate `meta.yml` against, instead of the registry default. |
 | `nextflow-version` | `latest-stable` | Nextflow version to install. |
-
-## Outputs
-
-| Output | Description |
-| --- | --- |
-| `published` | Space-separated `name@version` list of modules published (or validated, in dry-run). |
 
 ## Module requirements
 

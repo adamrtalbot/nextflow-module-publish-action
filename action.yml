@@ -1,20 +1,19 @@
-name: Publish Nextflow modules
-description: Publish every module under a directory to the Nextflow module registry, skipping versions that are already published.
+name: Publish Nextflow module
+description: Publish one Nextflow module to the Nextflow module registry with nextflow module publish.
 branding:
   icon: upload-cloud
   color: green
 
 inputs:
+  path:
+    description: Path to the module directory (the folder containing main.nf and meta.yml).
+    required: true
   token:
     description: Nextflow registry access token. Store it as a repository secret.
     required: false
     default: ""
-  path:
-    description: One or more directories, one per line, searched for modules (any folder with a meta.yml and main.nf).
-    required: false
-    default: modules
   dry-run:
-    description: Validate modules without uploading.
+    description: Validate the module without uploading.
     required: false
     default: "false"
   schema:
@@ -26,11 +25,6 @@ inputs:
     required: false
     default: latest-stable
 
-outputs:
-  published:
-    description: Space-separated list of name@version that were published (or would be, in dry-run).
-    value: ${{ steps.publish.outputs.published }}
-
 runs:
   using: composite
   steps:
@@ -38,11 +32,14 @@ runs:
       with:
         version: ${{ inputs.nextflow-version }}
 
-    - id: publish
-      shell: bash
+    - shell: bash
       env:
         NXF_REGISTRY_TOKEN: ${{ inputs.token }}
-        MODULES_PATH: ${{ inputs.path }}
+        MODULE_PATH: ${{ inputs.path }}
         DRY_RUN: ${{ inputs.dry-run }}
         SCHEMA: ${{ inputs.schema }}
-      run: ${{ github.action_path }}/publish.sh
+      run: |
+        args=("$MODULE_PATH")
+        [[ "$DRY_RUN" == "true" ]] && args+=(-dry-run)
+        [[ -n "$SCHEMA" ]] && args+=(-schema "$SCHEMA")
+        nextflow module publish "${args[@]}"
