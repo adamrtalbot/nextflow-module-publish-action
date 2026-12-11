@@ -6,24 +6,33 @@ on:
   pull_request:
 
 jobs:
-  dry-run:
+  script:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: ./
-        with:
-          path: test/modules/testorg/hello
-          dry-run: true
+      - uses: nf-core/setup-nextflow@v3
+      - run: test/run.sh
 
-  invalid-fails:
+  action:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - run: sed -i '/^version:/d' test/modules/testorg/hello/meta.yml
-      - id: publish
+      - id: all
         uses: ./
-        continue-on-error: true
         with:
-          path: test/modules/testorg/hello
-          dry-run: true
-      - run: test "${{ steps.publish.outcome }}" = "failure"
+          path: test/modules
+      - name: Check results
+        env:
+          RESULTS: ${{ steps.all.outputs.results }}
+        run: test "$(jq -r '.[0].result' <<< "$RESULTS")" = valid
+
+      - id: changed
+        uses: ./
+        with:
+          path: test/modules
+          changed-only: true
+          list-only: true
+      - name: Show changed modules
+        env:
+          MODULES: ${{ steps.changed.outputs.modules }}
+        run: echo "$MODULES"
