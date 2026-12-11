@@ -21,18 +21,6 @@ inputs:
     description: URL or local path of a JSON schema to validate meta.yml against, instead of the registry default.
     required: false
     default: ""
-  namespace:
-    description: Override the namespace in every module's name (myorg/hello becomes <namespace>/hello).
-    required: false
-    default: ""
-  version:
-    description: Override the version of every module, e.g. the release tag.
-    required: false
-    default: ""
-  license:
-    description: Override the license of every module, e.g. MIT.
-    required: false
-    default: ""
   nextflow-version:
     description: Nextflow version to install.
     required: false
@@ -57,7 +45,4 @@ runs:
         MODULES_PATH: ${{ inputs.path }}
         DRY_RUN: ${{ inputs.dry-run }}
         SCHEMA: ${{ inputs.schema }}
-        NAMESPACE: ${{ inputs.namespace }}
-        VERSION: ${{ inputs.version }}
-        LICENSE: ${{ inputs.license }}
       run: ${{ github.action_path }}/publish.sh
