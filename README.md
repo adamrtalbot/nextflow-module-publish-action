@@ -1,5 +1,8 @@
 # Publish Nextflow module
 
+> [!WARNING]
+> This action is a draft. It has not published a module to the registry yet, and its inputs may change.
+
 A GitHub Action that publishes a Nextflow module to the [Nextflow module registry](https://registry.nextflow.io) with `nextflow module publish`.
 
 Each run publishes one module, exactly as its `meta.yml` describes it. If the publish fails for any reason, including a version the registry already has, the step fails. To publish several modules, use a matrix: each module gets its own job, and "Re-run failed jobs" retries only the ones that failed.
