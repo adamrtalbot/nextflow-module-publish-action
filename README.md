@@ -39,7 +39,13 @@ GitHub withholds secrets from fork pull requests, so run those in dry-run mode a
 | `token` | | Registry access token. Required unless `dry-run` is true. |
 | `path` | `modules` | Directory searched for modules. |
 | `dry-run` | `false` | Validate without uploading. |
+| `schema` | | URL or local path of a JSON schema to validate `meta.yml` against, instead of the registry default. |
+| `namespace` | | Replace the namespace in every module's name, so `myorg/hello` becomes `<namespace>/hello`. |
+| `version` | | Set the version of every module, e.g. `${{ github.ref_name }}` on a tag push. |
+| `license` | | Set the license of every module, e.g. `MIT`. |
 | `nextflow-version` | `latest-stable` | Nextflow version to install. |
+
+The action applies `namespace`, `version` and `license` with `nextflow module spec` on a temporary copy, so your repo stays unchanged. If neither `meta.yml` nor the `version` input supplies a version, the action skips the module and logs a warning.
 
 ## Outputs
 

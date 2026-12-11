@@ -19,3 +19,15 @@ jobs:
         env:
           PUBLISHED: ${{ steps.publish.outputs.published }}
         run: test "$PUBLISHED" = "testorg/hello@1.0.0"
+      - id: override
+        uses: ./
+        with:
+          path: test/modules
+          dry-run: true
+          namespace: myorg
+          version: 2.0.0
+          license: MIT
+      - name: Check override output
+        env:
+          PUBLISHED: ${{ steps.override.outputs.published }}
+        run: test "$PUBLISHED" = "myorg/hello@2.0.0"
