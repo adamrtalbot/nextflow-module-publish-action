@@ -1,0 +1,43 @@
+name: Publish Nextflow modules
+description: Publish every module under a directory to the Nextflow module registry, skipping versions that are already published.
+branding:
+  icon: upload-cloud
+  color: green
+
+inputs:
+  token:
+    description: Nextflow registry access token. Store it as a repository secret.
+    required: false
+    default: ""
+  path:
+    description: Directory searched for modules (any folder with a meta.yml and main.nf).
+    required: false
+    default: modules
+  dry-run:
+    description: Validate modules without uploading.
+    required: false
+    default: "false"
+  nextflow-version:
+    description: Nextflow version to install.
+    required: false
+    default: latest-stable
+
+outputs:
+  published:
+    description: Space-separated list of name@version that were published (or would be, in dry-run).
+    value: ${{ steps.publish.outputs.published }}
+
+runs:
+  using: composite
+  steps:
+    - uses: nf-core/setup-nextflow@v3
+      with:
+        version: ${{ inputs.nextflow-version }}
+
+    - id: publish
+      shell: bash
+      env:
+        NXF_REGISTRY_TOKEN: ${{ inputs.token }}
+        MODULES_PATH: ${{ inputs.path }}
+        DRY_RUN: ${{ inputs.dry-run }}
+      run: ${{ github.action_path }}/publish.sh

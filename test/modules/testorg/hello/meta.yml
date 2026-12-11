@@ -1,0 +1,11 @@
+name: testorg/hello
+version: 1.0.0
+description: A brief description of the testorg/hello module
+license: Apache-2.0
+input:
+  - name: greeting
+    type: string
+    description: A greeting string
+output:
+  - type: string
+    description: The greeting message

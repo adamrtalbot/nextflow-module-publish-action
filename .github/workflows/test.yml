@@ -1,0 +1,21 @@
+name: Test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  dry-run:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - id: publish
+        uses: ./
+        with:
+          path: test/modules
+          dry-run: true
+      - name: Check output
+        env:
+          PUBLISHED: ${{ steps.publish.outputs.published }}
+        run: test "$PUBLISHED" = "testorg/hello@1.0.0"
