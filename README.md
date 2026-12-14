@@ -41,7 +41,7 @@ Set `changed-only: true` to publish only modules changed since the pull request 
 
 ### nf-core modules
 
-nf-core modules and subworkflows have no namespace, version or license in `meta.yml`. Fill them in with inputs:
+nf-core modules have no namespace, version or license in `meta.yml`. Fill them in with inputs:
 
 ```yaml
     steps:
@@ -50,9 +50,7 @@ nf-core modules and subworkflows have no namespace, version or license in `meta.
         run: echo "short=${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
       - uses: adamrtalbot/nextflow-module-publish-action@main
         with:
-          path: |
-            modules/nf-core
-            subworkflows/nf-core
+          path: modules/nf-core
           changed-only: true
           namespace: nf-core
           version: 0.0.0-${{ steps.sha.outputs.short }}
@@ -62,7 +60,7 @@ nf-core modules and subworkflows have no namespace, version or license in `meta.
           dry-run: ${{ github.event_name == 'pull_request' }}
 ```
 
-`modules/nf-core/bwa/mem` publishes as `nf-core/bwa/mem`, and `subworkflows/nf-core/fastq_align_bwa` as `nf-core/fastq_align_bwa`. Keep `changed-only` on, or every module gets a new version on every run.
+`modules/nf-core/bwa/mem` publishes as `nf-core/bwa/mem`. Keep `changed-only` on, or every module gets a new version on every run.
 
 ## Inputs
 
