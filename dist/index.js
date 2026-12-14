@@ -27289,9 +27289,10 @@ function baseCommit(since, event) {
   if (since) return since;
   if (event.name.startsWith("pull_request") && event.prBaseSha) return event.prBaseSha;
   if (event.name === "push" && event.pushBeforeSha && !/^0+$/.test(event.pushBeforeSha)) return event.pushBeforeSha;
-  throw new Error(`changed-only found no base commit for event '${event.name}'. Set \`since\` to the commit or ref to diff against.`);
+  throw new Error(`changed-only found no base commit for event '${event.name}'. Set \`since\` to the commit SHA or branch name to diff against.`);
 }
 async function changedFiles(base) {
+  let ref = base;
   const known = await run("git", ["cat-file", "-e", `${base}^{commit}`]).then(
     () => true,
     () => false
@@ -27300,10 +27301,11 @@ async function changedFiles(base) {
     await run("git", ["fetch", "--quiet", "--no-tags", "--depth=1", "origin", base]).catch((error2) => {
       throw new Error(`Cannot fetch base commit ${base}: ${message(error2)}`);
     });
+    ref = "FETCH_HEAD";
   }
   const [{ stdout: top }, { stdout }] = await Promise.all([
     run("git", ["rev-parse", "--show-toplevel"]),
-    run("git", ["diff", "--name-only", base, "HEAD"], { maxBuffer: 64 * 1024 * 1024 })
+    run("git", ["diff", "--name-only", ref, "HEAD"], { maxBuffer: 64 * 1024 * 1024 })
   ]);
   return stdout.split("\n").filter(Boolean).map((file) => resolve(top.trim(), file));
 }
@@ -27397,14 +27399,16 @@ async function run2(options) {
   return mapLimit(options.modules, options.concurrency ?? 8, async (path) => {
     const result = { path, name: "", version: "", status: "invalid", messages: [] };
     let staged;
+    let bundle;
     try {
       staged = await stageModule(path, options.defaults);
+      Object.assign(result, { name: staged.name, version: staged.version });
+      bundle = createBundle(staged.files);
     } catch (error2) {
       result.messages.push(message(error2));
       return result;
     }
-    const bundle = createBundle(staged.files);
-    Object.assign(result, { name: staged.name, version: staged.version, checksum: checksum(bundle) });
+    result.checksum = checksum(bundle);
     result.status = await check(options.registry, staged, result);
     if (result.status === "new" && !options.dryRun) {
       result.status = await publish(options.registry, staged, bundle, result);

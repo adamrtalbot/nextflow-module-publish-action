@@ -51,6 +51,29 @@ describe("changedFiles", () => {
       process.chdir(cwd);
     }
   });
+
+  it("diffs against a branch name missing from a shallow clone", async () => {
+    const origin = realpathSync(tempDir());
+    const git = (cwd: string, ...args: string[]) =>
+      execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args], { cwd, stdio: "pipe" });
+    writeFiles(join(origin, "modules/a"), moduleFiles("acme/a"));
+    writeFiles(join(origin, "modules/b"), moduleFiles("acme/b"));
+    git(origin, "init", "-q", "-b", "main");
+    git(origin, "add", "-A");
+    git(origin, "commit", "-qm", "one");
+    git(origin, "checkout", "-qb", "feature");
+    writeFiles(join(origin, "modules/b"), { "main.nf": "changed" });
+    git(origin, "commit", "-qam", "two");
+    const clone = realpathSync(tempDir());
+    git(clone, "clone", "-q", "--depth=1", "--single-branch", "--branch", "feature", `file://${origin}`, ".");
+    const cwd = process.cwd();
+    process.chdir(clone);
+    try {
+      expect(filterChanged(["modules/a", "modules/b"], await changedFiles("main"))).toEqual(["modules/b"]);
+    } finally {
+      process.chdir(cwd);
+    }
+  });
 });
 
 describe("baseCommit", () => {

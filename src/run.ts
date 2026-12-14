@@ -45,14 +45,16 @@ export async function run(options: RunOptions): Promise<Result[]> {
   return mapLimit(options.modules, options.concurrency ?? 8, async (path) => {
     const result: Result = { path, name: "", version: "", status: "invalid", messages: [] };
     let staged: StagedModule;
+    let bundle: Buffer;
     try {
       staged = await stageModule(path, options.defaults);
+      Object.assign(result, { name: staged.name, version: staged.version });
+      bundle = createBundle(staged.files);
     } catch (error) {
       result.messages.push(message(error));
       return result;
     }
-    const bundle = createBundle(staged.files);
-    Object.assign(result, { name: staged.name, version: staged.version, checksum: checksum(bundle) });
+    result.checksum = checksum(bundle);
     result.status = await check(options.registry, staged, result);
     if (result.status === "new" && !options.dryRun) {
       result.status = await publish(options.registry, staged, bundle, result);

@@ -48,11 +48,12 @@ export function baseCommit(since: string, event: GitEvent): string {
   if (since) return since;
   if (event.name.startsWith("pull_request") && event.prBaseSha) return event.prBaseSha;
   if (event.name === "push" && event.pushBeforeSha && !/^0+$/.test(event.pushBeforeSha)) return event.pushBeforeSha;
-  throw new Error(`changed-only found no base commit for event '${event.name}'. Set \`since\` to the commit or ref to diff against.`);
+  throw new Error(`changed-only found no base commit for event '${event.name}'. Set \`since\` to the commit SHA or branch name to diff against.`);
 }
 
 /** Absolute paths of the files changed between `base` and HEAD. */
 export async function changedFiles(base: string): Promise<string[]> {
+  let ref = base;
   const known = await run("git", ["cat-file", "-e", `${base}^{commit}`]).then(
     () => true,
     () => false,
@@ -61,11 +62,13 @@ export async function changedFiles(base: string): Promise<string[]> {
     await run("git", ["fetch", "--quiet", "--no-tags", "--depth=1", "origin", base]).catch((error: unknown) => {
       throw new Error(`Cannot fetch base commit ${base}: ${message(error)}`);
     });
+    // fetching a branch by name creates no local ref, so diff against what was fetched
+    ref = "FETCH_HEAD";
   }
   // git prints paths relative to the repository root, which need not be the working directory
   const [{ stdout: top }, { stdout }] = await Promise.all([
     run("git", ["rev-parse", "--show-toplevel"]),
-    run("git", ["diff", "--name-only", base, "HEAD"], { maxBuffer: 64 * 1024 * 1024 }),
+    run("git", ["diff", "--name-only", ref, "HEAD"], { maxBuffer: 64 * 1024 * 1024 }),
   ]);
   return stdout
     .split("\n")

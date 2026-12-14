@@ -91,7 +91,7 @@ jobs:
 | `token` | | Registry access token. Required when `dry-run` is false. |
 | `dry-run` | `true` | Check the registry without uploading. Set to `false` to publish. |
 | `changed-only` | `false` | Only select modules changed since the base commit. Fails if there is none and `since` is unset. |
-| `since` | | Commit or ref to diff against. Defaults to the pull request base or the previous push. |
+| `since` | | Commit SHA or branch name to diff against. Defaults to the pull request base or the previous push. |
 | `namespace` | | Namespace for module names that have none. |
 | `version` | | Version for modules with none, e.g. `0.0.0-${{ github.sha }}`. |
 | `license` | | License for modules with none. |

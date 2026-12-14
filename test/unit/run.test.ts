@@ -45,6 +45,14 @@ describe("run", () => {
     expect((await run(options([dir!])))[0]!.status).toBe("published");
   });
 
+  it("marks a module whose bundle cannot be built invalid, and still checks the others", async () => {
+    registry = await fakeRegistry();
+    const [long, ok] = repo({ long: moduleFiles("acme/long", { [`${"x".repeat(120)}.txt`]: "x" }), ok: moduleFiles("acme/ok") });
+    const results = await run(options([long!, ok!], { dryRun: true }));
+    expect(results[0]).toMatchObject({ name: "acme/long", status: "invalid", messages: [expect.stringContaining("Path too long")] });
+    expect(results[1]!.status).toBe("new");
+  });
+
   it("checks the registry but publishes nothing in a dry run", async () => {
     registry = await fakeRegistry();
     const [dir] = repo({ hello: moduleFiles("acme/hello") });
