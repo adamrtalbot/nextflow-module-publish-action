@@ -4,6 +4,7 @@ import { buffer } from "node:stream/consumers";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { parse } from "yaml";
 import { checksum, readBundle } from "../../src/bundle.ts";
 
 export function tempDir(): string {
@@ -65,7 +66,18 @@ export async function fakeRegistry(options: { releases?: Record<string, Stored>;
       if (releases.has(`${name}@${call.body!.version}`)) {
         return send(409, { type: "CONFLICT", message: `Version ${call.body!.version} already exists for module ${name}` });
       }
-      if (!readBundle(bundle).has("main.nf")) return send(400, { type: "BAD_REQUEST", message: "Bundle is missing main.nf" });
+      const files = readBundle(bundle);
+      const main = files.get("main.nf")?.toString();
+      if (main === undefined) return send(400, { type: "BAD_REQUEST", message: "Bundle is missing main.nf" });
+      // The registry checks main.nf against the meta.yml kind, which defaults to Process.
+      const kind = parse(files.get("meta.yml")?.toString() ?? "")?.kind ?? "Process";
+      const namedWorkflow = /^\s*workflow\s+\w+\s*\{/m.test(main);
+      if (kind === "Workflow" && !namedWorkflow) {
+        return send(400, { type: "BAD_REQUEST", message: "kind is 'Workflow' but main.nf does not declare a workflow block" });
+      }
+      if (kind === "Process" && namedWorkflow && !/^\s*process\s+\w+\s*\{/m.test(main)) {
+        return send(400, { type: "BAD_REQUEST", message: "kind is 'Process' but main.nf does not declare a process block" });
+      }
       const stored = { version: call.body!.version, bundle, checksum: checksum(bundle) };
       releases.set(`${name}@${stored.version}`, stored);
       return send(201, { release: release(stored), downloadUrl: "x" });

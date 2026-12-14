@@ -85,6 +85,18 @@ jobs:
           dry-run: ${{ github.event_name == 'pull_request' }}
 ```
 
+### Workflow modules
+
+The registry stores subworkflows as modules too. The action publishes them as written, so `meta.yml` and `main.nf` need the registry's format:
+
+- `kind: Workflow` in `meta.yml`. Without it the registry treats the module as a process and rejects a `main.nf` with no `process` block.
+- `include` statements that use registry names (`from 'nf-core/bowtie2/align'`) instead of relative paths.
+- `requires.modules` in `meta.yml`, listing each included module as `name@version`.
+
+The registry checks the kind and the format of `requires.modules`. It doesn't check includes, or whether the required modules exist.
+
+The registry imports nf-core subworkflows and converts them to this format on its own, so don't point the action at `subworkflows/nf-core`.
+
 ## Inputs
 
 | Input | Default | Description |

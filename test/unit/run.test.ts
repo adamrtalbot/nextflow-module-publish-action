@@ -124,6 +124,25 @@ describe("run", () => {
     expect(results[0]!.messages[0]).toContain("HTTP 400 BAD_REQUEST: Bundle is missing main.nf");
   });
 
+  it("publishes a workflow module with its kind, requires and includes as written", async () => {
+    registry = await fakeRegistry();
+    const main = "include { HELLO } from 'acme/hello'\n\nworkflow GREET {\n  HELLO()\n}\n";
+    const meta = "name: acme/greet\nversion: 1.0.0\nkind: Workflow\nrequires:\n  modules:\n    - acme/hello@1.0.0\n";
+    const [dir] = repo({ greet: { "main.nf": main, "meta.yml": meta } });
+    expect((await run(options([dir!])))[0]!.status).toBe("published");
+    const bundle = readBundle(Buffer.from(posts()[0]!.body!.bundle, "base64"));
+    expect(bundle.get("main.nf")!.toString()).toBe(main);
+    expect(bundle.get("meta.yml")!.toString()).toBe(meta);
+  });
+
+  it("reports the registry's error for a subworkflow without kind: Workflow", async () => {
+    registry = await fakeRegistry();
+    const main = "include { HELLO } from '../../modules/hello/main'\n\nworkflow GREET {\n  HELLO()\n}\n";
+    const [dir] = repo({ greet: { "main.nf": main, "meta.yml": "name: acme/greet\nversion: 1.0.0\n" } });
+    const [result] = await run(options([dir!]));
+    expect(result).toMatchObject({ status: "failed", messages: [expect.stringContaining("kind is 'Process' but main.nf does not declare a process block")] });
+  });
+
   it("needs a name and a version to address the release", async () => {
     registry = await fakeRegistry();
     const [dir] = repo({ hello: { "main.nf": "x", "meta.yml": "name: hello\n" } });
