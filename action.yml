@@ -1,5 +1,5 @@
 name: Publish Nextflow modules
-description: Find, validate and publish Nextflow modules to the Nextflow module registry through its API, skipping versions already published.
+description: Find and publish Nextflow modules to the Nextflow module registry through its API, skipping versions already published.
 branding:
   icon: upload-cloud
   color: green
@@ -14,7 +14,7 @@ inputs:
     required: false
     default: ""
   dry-run:
-    description: Validate and check the registry without uploading. Set to false to publish.
+    description: Check the registry without uploading. Set to false to publish.
     required: false
     default: "true"
   changed-only:
@@ -41,10 +41,6 @@ inputs:
     description: Generate a README.md from meta.yml for modules that have none (bundle only, the repository is not changed).
     required: false
     default: "false"
-  schema:
-    description: URL or local path of the JSON schema to validate meta.yml against. Defaults to the Nextflow module schema.
-    required: false
-    default: ""
   registry-url:
     description: Registry API URL.
     required: false

@@ -1,16 +1,15 @@
-import type { ValidateFunction } from "ajv";
 import { checksum, createBundle, readBundle, sameContent } from "./bundle.ts";
 import { type Defaults, type StagedModule, stageModule } from "./module.ts";
-import { Registry, RegistryError, type Release } from "./registry.ts";
+import { type Registry, RegistryError, type Release } from "./registry.ts";
 
 /**
  * - `new`: not in the registry; published unless this is a dry run
  * - `published`: published by this run
  * - `unchanged`: already in the registry with the same content, nothing to do
- * - `invalid`: failed validation
- * - `conflict`: the registry has this version with different content
+ * - `invalid`: meta.yml is missing, unreadable, or has no name or version
+ * - `conflict`: the registry has this version with different content, or revoked it
  * - `error`: the registry could not be checked
- * - `failed`: publishing failed
+ * - `failed`: the registry rejected the upload; the message is the registry's
  */
 export type Status = "new" | "published" | "unchanged" | "invalid" | "conflict" | "error" | "failed";
 
@@ -26,109 +25,72 @@ export interface Result {
 export interface RunOptions {
   modules: string[];
   registry: Registry;
-  validate: ValidateFunction;
   defaults: Defaults;
   dryRun: boolean;
   concurrency?: number;
   log?: (line: string) => void;
 }
 
-const BAD: Status[] = ["invalid", "conflict", "error", "failed"];
-
 export function isFailure(result: Result): boolean {
-  return BAD.includes(result.status);
+  return ["invalid", "conflict", "error", "failed"].includes(result.status);
 }
 
 /**
- * Validate every module and compare it with the registry, then publish the new ones.
- * Nothing is published if any module is invalid, conflicts or cannot be checked: a
- * published version cannot be replaced, so a partial run is worse than none.
+ * Publish each module as it is, skipping versions the registry already has with the same
+ * content. Modules are independent: one failing does not stop the others, and the registry
+ * does the validation, so its error is what gets reported.
  */
 export async function run(options: RunOptions): Promise<Result[]> {
-  const { registry, log = () => {} } = options;
-  const bundles = new Map<string, Buffer>();
-  const stagedByPath = new Map<string, StagedModule>();
-
-  const results = await mapLimit(options.modules, options.concurrency ?? 8, async (path): Promise<Result> => {
-    const staged = await stageModule(path, options.defaults, options.validate).catch((error: Error) => ({
-      path,
-      name: "",
-      version: "",
-      files: new Map(),
-      errors: [error.message],
-    }));
-    const result: Result = { path, name: staged.name, version: staged.version, status: "invalid", messages: staged.errors };
-    if (staged.errors.length) return result;
-
-    const bundle = createBundle(staged.files);
-    result.checksum = checksum(bundle);
+  const log = options.log ?? (() => {});
+  return mapLimit(options.modules, options.concurrency ?? 8, async (path) => {
+    const result: Result = { path, name: "", version: "", status: "invalid", messages: [] };
     try {
-      const existing = await registry.getRelease(staged.name, staged.version);
-      if (!existing) {
-        result.status = "new";
-      } else if (existing.status === "REVOKED") {
-        result.status = "conflict";
-        result.messages.push(`${staged.name}@${staged.version} was revoked. Bump the version in meta.yml.`);
-      } else {
-        result.status = await compare(registry, staged, existing, result.checksum);
-      }
-      if (result.status === "conflict" && existing?.status !== "REVOKED") {
-        result.messages.push(
-          `${staged.name}@${staged.version} is already published with different content (registry ${existing!.checksum}). Bump the version in meta.yml.`,
-        );
+      const staged = await stageModule(path, options.defaults);
+      Object.assign(result, { name: staged.name, version: staged.version });
+      const bundle = createBundle(staged.files);
+      result.checksum = checksum(bundle);
+      result.status = "error"; // a failed lookup must never pass for "new"
+      result.status = await check(options.registry, staged, result);
+      if (result.status === "new" && !options.dryRun) {
+        result.status = await publish(options.registry, staged, bundle, result);
+        if (result.status === "published") log(`Published ${staged.name}@${staged.version}`);
       }
     } catch (error) {
-      result.status = "error";
       result.messages.push((error as Error).message);
-    }
-    if (result.status === "new") {
-      bundles.set(path, bundle);
-      stagedByPath.set(path, staged as StagedModule);
     }
     return result;
   });
+}
 
-  const seen = new Map<string, string>();
-  for (const result of results.filter((r) => r.name)) {
-    const ref = `${result.name}@${result.version}`;
-    const first = seen.get(ref);
-    if (first) {
-      result.status = "invalid";
-      result.messages.push(`${ref} is also defined by ${first}`);
-    } else seen.set(ref, result.path);
+async function check(registry: Registry, staged: StagedModule, result: Result): Promise<Status> {
+  const ref = `${staged.name}@${staged.version}`;
+  const existing = await registry.getRelease(staged.name, staged.version);
+  if (!existing) return "new";
+  if (existing.status === "REVOKED") {
+    result.messages.push(`${ref} was revoked. Bump the version in meta.yml.`);
+    return "conflict";
   }
+  if (await sameAsPublished(registry, staged, existing, result.checksum!)) return "unchanged";
+  result.messages.push(`${ref} is already published with different content (registry ${existing.checksum}). Bump the version in meta.yml.`);
+  return "conflict";
+}
 
-  const ready = results.filter((r) => r.status === "new");
-  if (results.some(isFailure)) {
-    if (ready.length) log(`Not publishing ${ready.length} new module(s): fix the failures above first.`);
-    return results;
-  }
-  if (options.dryRun) return results;
-
-  // Publish one at a time and carry on past failures, so every module is reported.
-  for (const result of ready) {
-    try {
-      const release = await registry.publish(result.name, result.version, bundles.get(result.path)!);
-      result.status = "published";
-      if (release.checksum !== result.checksum) {
-        result.messages.push(`Registry stored checksum ${release.checksum}, expected ${result.checksum}`);
-      }
-      log(`Published ${result.name}@${result.version}`);
-    } catch (error) {
-      // 409: another run published this version since the check, so compare again
-      const existing = error instanceof RegistryError && error.status === 409
-        ? await registry.getRelease(result.name, result.version).catch(() => undefined)
-        : undefined;
-      const staged = existing && stagedByPath.get(result.path);
-      if (staged && (await compare(registry, staged, existing, result.checksum!).catch(() => "conflict")) === "unchanged") {
-        result.status = "unchanged";
-      } else {
-        result.status = "failed";
-        result.messages.push((error as Error).message);
-      }
+async function publish(registry: Registry, staged: StagedModule, bundle: Buffer, result: Result): Promise<Status> {
+  try {
+    const release = await registry.publish(staged.name, staged.version, bundle);
+    if (release.checksum !== result.checksum) {
+      result.messages.push(`Registry stored checksum ${release.checksum}, expected ${result.checksum}`);
     }
+    return "published";
+  } catch (error) {
+    // 409: another run published this version since the check, so compare again
+    if (error instanceof RegistryError && error.status === 409) {
+      const existing = await registry.getRelease(staged.name, staged.version).catch(() => undefined);
+      if (existing && (await sameAsPublished(registry, staged, existing, result.checksum!).catch(() => false))) return "unchanged";
+    }
+    result.messages.push((error as Error).message);
+    return "failed";
   }
-  return results;
 }
 
 /**
@@ -136,12 +98,12 @@ export async function run(options: RunOptions): Promise<Result[]> {
  * CLI). A generated README.md adds nothing meta.yml does not say, so it is ignored when the
  * published bundle has none, as with modules the registry imported from git.
  */
-async function compare(registry: Registry, staged: StagedModule, existing: Release, local: string): Promise<Status> {
-  if (existing.checksum === local) return "unchanged";
+async function sameAsPublished(registry: Registry, staged: StagedModule, existing: Release, local: string): Promise<boolean> {
+  if (existing.checksum === local) return true;
   const remote = readBundle(await registry.download(staged.name, existing.version, existing.checksum));
   const files = new Map(staged.files);
   if (staged.generatedReadme && !remote.has("README.md")) files.delete("README.md");
-  return sameContent(files, remote) ? "unchanged" : "conflict";
+  return sameContent(files, remote);
 }
 
 async function mapLimit<T, R>(items: T[], limit: number, fn: (item: T) => Promise<R>): Promise<R[]> {

@@ -1,7 +1,6 @@
 import { readFileSync } from "node:fs";
 import * as core from "@actions/core";
 import { baseCommit, changedFiles, discoverModules, filterChanged } from "./discover.ts";
-import { DEFAULT_SCHEMA_URL, loadSchema } from "./module.ts";
 import { Registry } from "./registry.ts";
 import { isFailure, type Result, run } from "./run.ts";
 
@@ -34,7 +33,6 @@ async function main(): Promise<void> {
   const results = await run({
     modules,
     registry: new Registry({ url: core.getInput("registry-url"), token }),
-    validate: await loadSchema(core.getInput("schema") || DEFAULT_SCHEMA_URL),
     defaults: {
       namespace: core.getInput("namespace"),
       version: core.getInput("version"),

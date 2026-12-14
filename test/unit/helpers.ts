@@ -4,8 +4,7 @@ import { createServer, type IncomingMessage } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { Ajv2020 } from "ajv/dist/2020.js";
-import { checksum } from "../../src/bundle.ts";
+import { checksum, readBundle } from "../../src/bundle.ts";
 
 export function tempDir(): string {
   return mkdtempSync(join(tmpdir(), "nf-publish-test-"));
@@ -30,16 +29,6 @@ export function moduleFiles(name: string, extra: Record<string, string> = {}): R
 export function git(cwd: string, ...args: string[]): string {
   return execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args], { cwd, encoding: "utf8" });
 }
-
-/** The fields the registry requires, enough to exercise validation without the network. */
-export const validate = new Ajv2020({ allErrors: true }).compile({
-  type: "object",
-  required: ["name", "version", "description", "license"],
-  properties: {
-    name: { type: "string", pattern: "^[a-zA-Z0-9._-]+/[a-zA-Z0-9_-]+(?:/[a-zA-Z0-9_-]+)*$" },
-    version: { type: "string", pattern: "^\\d+\\.\\d+\\.\\d+(-[\\w.-]+)?$" },
-  },
-});
 
 export interface Stored {
   version: string;
@@ -80,6 +69,10 @@ export async function fakeRegistry(options: { releases?: Record<string, Stored>;
         return send(409, { type: "CONFLICT", message: `Version ${call.body!.version} already exists for module ${name}` });
       }
       const bundle = Buffer.from(call.body!.bundle, "base64");
+      if (releases.has(`${name}@${call.body!.version}`)) {
+        return send(409, { type: "CONFLICT", message: `Version ${call.body!.version} already exists for module ${name}` });
+      }
+      if (!readBundle(bundle).has("main.nf")) return send(400, { type: "BAD_REQUEST", message: "Bundle is missing main.nf" });
       const stored = { version: call.body!.version, bundle, checksum: checksum(bundle) };
       releases.set(`${name}@${stored.version}`, stored);
       return send(201, { release: release(stored), downloadUrl: "x" });

@@ -3,13 +3,9 @@
 > [!WARNING]
 > This action is a draft. It has not published a module to the registry yet, and its inputs may change.
 
-A GitHub Action that finds, validates and publishes Nextflow modules to the [Nextflow module registry](https://registry.nextflow.io). It talks to the registry API itself, so it needs neither Java nor Nextflow.
+A GitHub Action that finds and publishes Nextflow modules to the [Nextflow module registry](https://registry.nextflow.io). It talks to the registry API itself, so it needs neither Java nor Nextflow.
 
-One run handles every module in a repository:
-
-1. Find each directory under `path` that holds both `main.nf` and `meta.yml`, or only those changed since the base commit.
-2. Validate every module and compare it with the registry.
-3. Publish the new ones, but only when no module failed step 2.
+One run handles every module in a repository. It finds each directory under `path` that holds both `main.nf` and `meta.yml` (or only those changed since the base commit), bundles each one the way `nextflow module publish` does, and uploads it. The registry validates each bundle, and the action reports the registry's error for any module it rejects. Modules are independent: one failure does not stop the rest, and the step fails at the end if any module failed.
 
 Running it again is safe. A version already in the registry with the same content is skipped; the same version with different content fails.
 
@@ -36,11 +32,11 @@ jobs:
         with:
           path: modules
           token: ${{ secrets.NXF_REGISTRY_TOKEN }}
-          # Validate on pull requests, publish on push to main
+          # Dry run on pull requests, publish on push to main
           dry-run: ${{ github.event_name == 'pull_request' }}
 ```
 
-A dry run still checks the registry, so a pull request shows which modules would be published and fails if one reuses a published version. Reading the registry needs no token, which keeps dry runs working on fork pull requests, where GitHub withholds secrets.
+A dry run checks the registry without uploading, so a pull request shows which modules would be published and fails if one reuses a published version. The registry has no validate-only call, so a dry run cannot catch what the registry would reject. Reading the registry needs no token, which keeps dry runs working on fork pull requests, where GitHub withholds secrets.
 
 ### Only changed modules
 
@@ -58,11 +54,11 @@ A dry run still checks the registry, so a pull request shows which modules would
 
 ### nf-core style modules
 
-nf-core `meta.yml` files have no namespace, version, license or README. These inputs fill the gaps in the bundle and leave the files in your repository alone:
+nf-core `meta.yml` files have no namespace, version or license, and nf-core modules have no README. These inputs fill the gaps in the bundle and leave the files in your repository alone:
 
 - `namespace: nf-core` names each module after its path below the `nf-core` folder, as the registry does: `modules/nf-core/bwa/mem` becomes `nf-core/bwa/mem`.
 - `version: 0.0.0-${{ github.sha }}` gives every changed module the commit being built, as the registry does when it imports nf-core modules. Pair it with `changed-only`, or every module gets a new version on every run.
-- `generate-readme: true` writes a README.md from `meta.yml`.
+- `generate-readme: true` writes a README.md from `meta.yml`. Without one, the registry shows the `meta.yml` description.
 
 ```yaml
 on:
@@ -87,22 +83,19 @@ jobs:
           dry-run: ${{ github.event_name == 'pull_request' }}
 ```
 
-nf-core `input` and `output` entries do not match the registry's module schema yet, so nf-core modules fail validation.
-
 ## Inputs
 
 | Input | Default | Description |
 | --- | --- | --- |
 | `path` | `.` | Module directories, or folders to search, one per line. |
 | `token` | | Registry access token. Required when `dry-run` is false. |
-| `dry-run` | `true` | Validate and check the registry without uploading. Set to `false` to publish. |
+| `dry-run` | `true` | Check the registry without uploading. Set to `false` to publish. |
 | `changed-only` | `false` | Only select modules changed since the base commit. |
 | `since` | | Commit or ref to diff against. Defaults to the pull request base or the previous push. |
 | `namespace` | | Namespace for module names that have none. |
 | `version` | | Version for modules with none, e.g. `0.0.0-${{ github.sha }}`. |
 | `license` | | License for modules with none. |
 | `generate-readme` | `false` | Generate a README.md from `meta.yml` for modules that have none. |
-| `schema` | | URL or local path of the JSON schema for `meta.yml`. Defaults to the [module schema](https://github.com/nextflow-io/schemas). |
 | `registry-url` | `https://registry.nextflow.io/api` | Registry API URL. |
 
 ## Outputs
@@ -120,10 +113,10 @@ Each module ends with one status:
 | `new` | Not in the registry. Published unless this is a dry run. |
 | `published` | Published by this run. |
 | `unchanged` | Already published with the same content. Nothing to do. |
-| `invalid` | Failed validation. |
+| `invalid` | `meta.yml` is missing or unreadable, or has no name or version. |
 | `conflict` | Already published or revoked with different content. Bump the version. |
 | `error` | The registry could not be checked. |
-| `failed` | The upload failed. |
+| `failed` | The registry rejected the upload. The details show its error. |
 
 The step fails if any module ends `invalid`, `conflict`, `error` or `failed`, and the job summary lists each one with the reason.
 
@@ -132,13 +125,3 @@ The step fails if any module ends `invalid`, `conflict`, `error` or `failed`, an
 The registry stores the SHA-256 of each bundle. The action builds bundles with sorted entries and fixed timestamps and owners, so the same files always give the same checksum, and a matching checksum skips the module at once.
 
 Bundles made by `nextflow module publish` carry real timestamps and owners, so their checksum never matches. When the checksums differ, the action downloads the published bundle and compares the files: `meta.yml` as parsed YAML, since the registry rewrites it when importing modules, and every other file byte for byte. A generated README.md counts only if the published bundle has a README too.
-
-## Validation
-
-The action checks each module for:
-
-- `main.nf`, `meta.yml` and `README.md`
-- a total size under 1MB
-- a `meta.yml` that matches the module schema
-
-`nextflow module publish` also compares the inputs and outputs in `meta.yml` with those in `main.nf`, and checks that the modules `main.nf` includes match `requires.modules`. Both need a Nextflow parser, so this action skips them. It also does not yet check that each `requires.modules` dependency exists in the registry.

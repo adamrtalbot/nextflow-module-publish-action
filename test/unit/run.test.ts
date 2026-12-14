@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { checksum, createBundle, readBundle, readModuleFiles } from "../../src/bundle.ts";
 import { Registry } from "../../src/registry.ts";
 import { run, type RunOptions } from "../../src/run.ts";
-import { fakeRegistry, moduleFiles, tempDir, validate, writeFiles } from "./helpers.ts";
+import { fakeRegistry, moduleFiles, tempDir, writeFiles } from "./helpers.ts";
 
 let registry: Awaited<ReturnType<typeof fakeRegistry>>;
 afterEach(() => registry?.close());
@@ -20,7 +20,6 @@ function options(modules: string[], extra: Partial<RunOptions> = {}): RunOptions
   return {
     modules,
     registry: new Registry({ url: registry.url, token: "secret", attempts: 1 }),
-    validate,
     defaults: {},
     dryRun: false,
     ...extra,
@@ -38,6 +37,12 @@ describe("run", () => {
     expect(posts()).toHaveLength(1);
     expect(posts()[0]).toMatchObject({ url: "/api/v1/modules/acme%2Fhello", authorization: "Bearer secret", body: { version: "1.0.0" } });
     expect(checksum(Buffer.from(posts()[0]!.body!.bundle, "base64"))).toBe(result!.checksum);
+  });
+
+  it("publishes a module without a README.md", async () => {
+    registry = await fakeRegistry();
+    const [dir] = repo({ hello: { "main.nf": "x", "meta.yml": "name: acme/hello\nversion: 1.0.0\n" } });
+    expect((await run(options([dir!])))[0]!.status).toBe("published");
   });
 
   it("checks the registry but publishes nothing in a dry run", async () => {
@@ -66,18 +71,16 @@ describe("run", () => {
     expect(result!.status).toBe("unchanged");
   });
 
-  it("fails on a version published with different content, and publishes nothing else", async () => {
+  it("fails on a version published with different content, and still publishes the others", async () => {
     const [changed, fresh] = repo({ hello: moduleFiles("acme/hello"), other: moduleFiles("acme/other") });
     const original = tempDir();
     writeFiles(original, moduleFiles("acme/hello", { "main.nf": "process OLD {}\n" }));
     const bundle = createBundle(await readModuleFiles(original));
     registry = await fakeRegistry({ releases: { "acme/hello@1.0.0": { version: "1.0.0", bundle, checksum: checksum(bundle) } } });
     const results = await run(options([changed!, fresh!]));
-    expect(results.map((r) => r.status)).toEqual(["conflict", "new"]);
+    expect(results.map((r) => r.status)).toEqual(["conflict", "published"]);
     expect(results[0]!.messages[0]).toContain("Bump the version");
-    expect(posts()).toHaveLength(0);
   });
-
   it("treats a revoked version as a conflict", async () => {
     const [dir] = repo({ hello: moduleFiles("acme/hello") });
     const bundle = createBundle(await readModuleFiles(dir!));
@@ -102,26 +105,31 @@ describe("run", () => {
     expect(posts()).toHaveLength(0);
   });
 
-  it("collects every validation error and blocks publishing", async () => {
+  it("leaves validation to the registry and reports its error, without stopping the others", async () => {
     registry = await fakeRegistry();
-    const [bad, good] = repo({
-      bad: { "main.nf": "x", "meta.yml": "name: hello\ndescription: x\n" },
-      good: moduleFiles("acme/good"),
+    const [broken, good] = repo({
+      broken: { "meta.yml": "name: acme/broken\nversion: 1.0.0\n" },
+      good: { "main.nf": "x", "meta.yml": "name: acme/good\nversion: 1.0.0\n" },
     });
-    const results = await run(options([bad!, good!]));
-    expect(results[0]!.status).toBe("invalid");
-    expect(results[0]!.messages.join("\n")).toMatch(/README\.md[\s\S]*version[\s\S]*name/);
-    expect(results[1]!.status).toBe("new");
-    expect(posts()).toHaveLength(0);
+    const results = await run(options([broken!, good!]));
+    expect(results.map((r) => r.status)).toEqual(["failed", "published"]);
+    expect(results[0]!.messages[0]).toContain("HTTP 400 BAD_REQUEST: Bundle is missing main.nf");
   });
 
-  it("rejects two modules with the same name and version", async () => {
+  it("needs a name and a version to address the release", async () => {
     registry = await fakeRegistry();
-    const dirs = repo({ a: moduleFiles("acme/hello"), b: moduleFiles("acme/hello") });
-    expect((await run(options(dirs))).map((r) => r.status)).toEqual(["new", "invalid"]);
+    const [dir] = repo({ hello: { "main.nf": "x", "meta.yml": "name: hello\n" } });
+    const [result] = await run(options([dir!]));
+    expect(result!.status).toBe("invalid");
     expect(posts()).toHaveLength(0);
   });
-
+  it("reports the second of two modules with the same name and version", async () => {
+    registry = await fakeRegistry();
+    const dirs = repo({ a: moduleFiles("acme/hello"), b: moduleFiles("acme/hello", { "main.nf": "different" }) });
+    const results = await run(options(dirs, { concurrency: 1 }));
+    expect(results.map((r) => r.status)).toEqual(["published", "conflict"]);
+    expect(results[1]!.messages[0]).toContain("different content");
+  });
   it("fills a missing namespace, version and license, nf-core style", async () => {
     registry = await fakeRegistry();
     const [dir] = repo({ fastqc: { "main.nf": "x", "README.md": "x", "meta.yml": "name: fastqc\ndescription: QC\n" } });
@@ -141,9 +149,8 @@ describe("run", () => {
     registry = await fakeRegistry();
     const meta = "name: fastqc\ndescription: QC\nkeywords: [qc]\ntools:\n  - fastqc:\n      description: |\n        FastQC.\n        More.\n      homepage: https://example.org\n";
     const [dir] = repo({ fastqc: { "main.nf": "x", "meta.yml": meta } });
-    const defaults = { namespace: "nf-core", version: "0.1.0", license: "MIT" };
-    expect((await run(options([dir!], { defaults })))[0]!.status).toBe("invalid");
-    const [result] = await run(options([dir!], { defaults: { ...defaults, generateReadme: true } }));
+    const defaults = { namespace: "nf-core", version: "0.1.0", license: "MIT", generateReadme: true };
+    const [result] = await run(options([dir!], { defaults }));
     expect(result!.status).toBe("published");
     const readme = readBundle(Buffer.from(posts()[0]!.body!.bundle, "base64")).get("README.md")!.toString();
     expect(readme).toBe("# nf-core/fastqc\n\nQC\n\nKeywords: qc\n\n## Tools\n\n- [fastqc](https://example.org): FastQC.\n\n## License\n\nMIT\n");
