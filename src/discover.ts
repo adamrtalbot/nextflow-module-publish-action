@@ -29,10 +29,12 @@ export async function discoverModules(paths: string[]): Promise<string[]> {
 async function walk(dir: string, found: Set<string>): Promise<void> {
   const entries = await readdir(dir, { withFileTypes: true });
   const files = new Set(entries.filter((e) => e.isFile()).map((e) => e.name));
-  if (files.has("main.nf") && files.has("meta.yml")) found.add(dir);
+  const isModule = files.has("main.nf") && files.has("meta.yml");
+  if (isModule) found.add(dir);
   await Promise.all(
     entries
-      .filter((e) => e.isDirectory() && !e.name.startsWith(".") && !SKIP_DIRS.has(e.name))
+      // a module's own modules/ holds its installed dependencies, which its bundle leaves out too
+      .filter((e) => e.isDirectory() && !e.name.startsWith(".") && !SKIP_DIRS.has(e.name) && !(isModule && e.name === "modules"))
       .map((e) => walk(join(dir, e.name), found)),
   );
 }

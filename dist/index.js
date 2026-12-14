@@ -27159,7 +27159,10 @@ function tarHeader(path, size, executable) {
   let name = path;
   let prefix = "";
   if (Buffer.byteLength(path) > 100) {
-    const cut = path.lastIndexOf("/", 155);
+    let cut = path.length;
+    do
+      cut = path.lastIndexOf("/", cut - 1);
+    while (cut > 0 && Buffer.byteLength(path.slice(0, cut)) > 155);
     if (cut <= 0 || Buffer.byteLength(path.slice(cut + 1)) > 100) throw new Error(`Path too long for a module bundle: ${path}`);
     prefix = path.slice(0, cut);
     name = path.slice(cut + 1);
@@ -27291,9 +27294,10 @@ async function discoverModules(paths) {
 async function walk(dir, found) {
   const entries = await readdir3(dir, { withFileTypes: true });
   const files = new Set(entries.filter((e) => e.isFile()).map((e) => e.name));
-  if (files.has("main.nf") && files.has("meta.yml")) found.add(dir);
+  const isModule = files.has("main.nf") && files.has("meta.yml");
+  if (isModule) found.add(dir);
   await Promise.all(
-    entries.filter((e) => e.isDirectory() && !e.name.startsWith(".") && !SKIP_DIRS.has(e.name)).map((e) => walk(join2(dir, e.name), found))
+    entries.filter((e) => e.isDirectory() && !e.name.startsWith(".") && !SKIP_DIRS.has(e.name) && !(isModule && e.name === "modules")).map((e) => walk(join2(dir, e.name), found))
   );
 }
 function baseCommit(since, event) {

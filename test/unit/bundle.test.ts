@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { chmodSync, mkdirSync, readFileSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { checksum, createBundle, readBundle, readModuleFiles, sameContent } from "../../src/bundle.ts";
+import { checksum, createBundle, Files, readBundle, readModuleFiles, sameContent } from "../../src/bundle.ts";
 import { moduleFiles, tempDir, writeFiles } from "./helpers.ts";
 
 describe("bundle", () => {
@@ -46,6 +46,13 @@ describe("bundle", () => {
     const dir = tempDir();
     writeFiles(dir, moduleFiles("acme/hello", { ".git/HEAD": "x", "sub/.git": "x", ".github/ci.yml": "x" }));
     expect([...(await readModuleFiles(dir)).keys()].sort()).toEqual([".github/ci.yml", "README.md", "main.nf", "meta.yml"]);
+  });
+
+  it("splits long non-ASCII paths by bytes, and rejects ones that don't fit", () => {
+    const bundle = (path: string) => createBundle(new Files([[path, Buffer.from("x")]]));
+    const fits = `${"é".repeat(70)}/${"é".repeat(40)}/x.txt`; // last "/" leaves a 221-byte prefix
+    expect([...readBundle(bundle(fits)).keys()]).toEqual([fits]);
+    expect(() => bundle(`${"é".repeat(100)}/${"x".repeat(20)}`)).toThrow("Path too long");
   });
 
   it("names the file when a symlinked directory cannot be read", async () => {

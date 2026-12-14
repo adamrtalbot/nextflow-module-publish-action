@@ -15,6 +15,15 @@ describe("discoverModules", () => {
     expect(found.map((d) => d.slice(root.length + 1))).toEqual(["modules/a", "modules/tool", "modules/tool/sub"]);
   });
 
+  it("skips the dependencies a module installs under its own modules/", async () => {
+    const root = tempDir();
+    writeFiles(`${root}/wf`, moduleFiles("acme/wf"));
+    writeFiles(`${root}/wf/modules/nf-core/fastqc`, moduleFiles("nf-core/fastqc"));
+    writeFiles(`${root}/repo/modules/hello`, moduleFiles("acme/hello"));
+    const found = await discoverModules([root]);
+    expect(found.map((d) => d.slice(root.length + 1))).toEqual(["repo/modules/hello", "wf"]);
+  });
+
   it("accepts a path nested in an earlier one, listing each module once", async () => {
     const root = tempDir();
     for (const m of ["a", "a/sub"]) writeFiles(`${root}/${m}`, moduleFiles(`acme/${m}`));

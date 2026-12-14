@@ -135,7 +135,10 @@ function tarHeader(path: string, size: number, executable: boolean): Buffer {
   let name = path;
   let prefix = "";
   if (Buffer.byteLength(path) > 100) {
-    const cut = path.lastIndexOf("/", 155);
+    // ustar's prefix holds 155 bytes, not characters: split at the last "/" that fits
+    let cut = path.length;
+    do cut = path.lastIndexOf("/", cut - 1);
+    while (cut > 0 && Buffer.byteLength(path.slice(0, cut)) > 155);
     if (cut <= 0 || Buffer.byteLength(path.slice(cut + 1)) > 100) throw new Error(`Path too long for a module bundle: ${path}`);
     prefix = path.slice(0, cut);
     name = path.slice(cut + 1);

@@ -40,7 +40,7 @@ A dry run checks the registry without uploading, so a pull request shows which m
 
 ### Only changed modules
 
-`changed-only: true` keeps the modules with files changed since the pull request base or the previous push. A file belongs to the deepest module containing it. Events with no base commit (`workflow_dispatch`, `schedule`, `merge_group`, tag pushes, the first push of a branch) fail the step unless `since` is set. With `since`, the action diffs from the point where HEAD branched off `since`, so changes made only on `since` don't count. In a shallow clone it fetches the full history to find that point. Under `pull_request_target`, `actions/checkout` checks out the base branch by default, so no module counts as changed.
+`changed-only: true` keeps the modules with files changed since the pull request base or the previous push. A file belongs to the deepest module containing it. Events with no base commit (`workflow_dispatch`, `schedule`, `merge_group`, tag pushes, the first push of a branch) fail the step unless `since` is set. With `since`, the action diffs from the point where HEAD branched off `since`, so changes made only on `since` don't count. In a shallow clone it fetches the full history to find that point. Under `pull_request_target`, `actions/checkout` checks out the base branch by default, so no module counts as changed. Without `since`, the action diffs from the pull request base or the previous push and assumes HEAD descends from it. If you check out the pull request head (`ref: ${{ github.event.pull_request.head.sha }}`) or force-push, the action also selects modules changed only on the base branch. Set `since` to the base branch to diff from the merge base instead.
 
 ```yaml
       - uses: actions/checkout@v7
