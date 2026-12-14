@@ -1,45 +1,59 @@
-name: Publish Nextflow module
-description: Publish one Nextflow module to the Nextflow module registry with nextflow module publish.
+name: Publish Nextflow modules
+description: Find, validate and publish Nextflow modules to the Nextflow module registry through its API, skipping versions already published.
 branding:
   icon: upload-cloud
   color: green
 
 inputs:
   path:
-    description: Path to the module directory (the folder containing main.nf and meta.yml).
-    required: true
+    description: Module directories, or folders to search for modules, one per line.
+    required: false
+    default: "."
   token:
-    description: Nextflow registry access token. Store it as a repository secret.
+    description: Registry access token. Required when dry-run is false.
     required: false
     default: ""
   dry-run:
-    description: Validate the module without uploading. Set to false to publish.
+    description: Validate and check the registry without uploading. Set to false to publish.
     required: false
     default: "true"
-  schema:
-    description: URL or local path of a JSON schema to validate meta.yml against, instead of the registry default.
+  changed-only:
+    description: Only select modules with files changed since the base commit (PR base, previous push, or `since`).
+    required: false
+    default: "false"
+  since:
+    description: Commit or ref to diff against when changed-only is true. Defaults to the PR base or the previous push.
     required: false
     default: ""
-  nextflow-version:
-    description: Nextflow version to install.
+  namespace:
+    description: Namespace to prefix to module names that have none, e.g. `nf-core` turns `fastqc` into `nf-core/fastqc`.
     required: false
-    default: latest-stable
+    default: ""
+  version:
+    description: Version for modules whose meta.yml has none. `commit` gives `0.0.0-<sha>` of the last commit touching the module (needs `fetch-depth 0`).
+    required: false
+    default: ""
+  license:
+    description: License for modules whose meta.yml has none.
+    required: false
+    default: ""
+  schema:
+    description: URL or local path of the JSON schema to validate meta.yml against. Defaults to the Nextflow module schema.
+    required: false
+    default: ""
+  registry-url:
+    description: Registry API URL.
+    required: false
+    default: https://registry.nextflow.io/api
+
+outputs:
+  modules:
+    description: JSON array of selected module directories.
+  results:
+    description: JSON array of {path, name, version, status, checksum} for every selected module.
+  published:
+    description: JSON array of name@version published by this run.
 
 runs:
-  using: composite
-  steps:
-    - uses: nf-core/setup-nextflow@v3
-      with:
-        version: ${{ inputs.nextflow-version }}
-
-    - shell: bash
-      env:
-        NXF_REGISTRY_TOKEN: ${{ inputs.token }}
-        MODULE_PATH: ${{ inputs.path }}
-        DRY_RUN: ${{ inputs.dry-run }}
-        SCHEMA: ${{ inputs.schema }}
-      run: |
-        args=("$MODULE_PATH")
-        [[ "$DRY_RUN" == "true" ]] && args+=(-dry-run)
-        [[ -n "$SCHEMA" ]] && args+=(-schema "$SCHEMA")
-        nextflow module publish "${args[@]}"
+  using: node24
+  main: dist/index.js

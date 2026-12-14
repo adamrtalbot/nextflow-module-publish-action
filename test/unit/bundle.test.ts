@@ -1,0 +1,57 @@
+import { execFileSync } from "node:child_process";
+import { readFileSync, utimesSync } from "node:fs";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import { checksum, createBundle, readBundle, readModuleFiles, sameContent } from "../../src/bundle.ts";
+import { moduleFiles, tempDir, writeFiles } from "./helpers.ts";
+
+describe("bundle", () => {
+  it("is byte-identical for the same files whatever their mtimes", async () => {
+    const a = tempDir();
+    const b = tempDir();
+    writeFiles(a, moduleFiles("acme/hello"));
+    writeFiles(b, moduleFiles("acme/hello"));
+    utimesSync(join(b, "main.nf"), 0, 0);
+    const bundleA = createBundle(await readModuleFiles(a));
+    expect(checksum(bundleA)).toBe(checksum(createBundle(await readModuleFiles(b))));
+    expect(checksum(bundleA)).toMatch(/^sha256:[a-f0-9]{64}$/);
+  });
+
+  it("round-trips files, including long paths", async () => {
+    const dir = tempDir();
+    const long = `${"d".repeat(60)}/${"e".repeat(60)}/file.txt`;
+    writeFiles(dir, moduleFiles("acme/hello", { [long]: "deep", "resources/usr/bin/x.py": "print(1)" }));
+    const files = await readModuleFiles(dir);
+    expect(readBundle(createBundle(files))).toEqual(files);
+  });
+
+  it("leaves out .module-info and the vendored modules/ directory", async () => {
+    const dir = tempDir();
+    writeFiles(dir, moduleFiles("acme/hello", { ".module-info": "x", "modules/dep/main.nf": "x", "tests/main.nf.test": "x" }));
+    expect([...(await readModuleFiles(dir)).keys()].sort()).toEqual(["README.md", "main.nf", "meta.yml", "tests/main.nf.test"]);
+  });
+
+  it("reads bundles made by the system tar, which carry owners, mtimes and directory entries", async () => {
+    const dir = tempDir();
+    writeFiles(dir, moduleFiles("acme/hello", { "resources/usr/bin/x.py": "print(1)" }));
+    const out = join(tempDir(), "b.tgz");
+    execFileSync("tar", ["czf", out, "-C", dir, "."], { env: { ...process.env, COPYFILE_DISABLE: "1" } }); // no macOS ._ files
+    expect(sameContent(readBundle(readFileSync(out)), await readModuleFiles(dir))).toBe(true);
+  });
+});
+
+describe("sameContent", () => {
+  const files = (meta: string, main = "x") => new Map([["meta.yml", Buffer.from(meta)], ["main.nf", Buffer.from(main)]]);
+
+  it("compares meta.yml as YAML, since the registry rewrites it on import", () => {
+    expect(sameContent(files("name: a/b\nkeywords:\n  - qc\n"), files('---\nname: "a/b"\nkeywords:\n- "qc"\n'))).toBe(true);
+    expect(sameContent(files("name: a/b\n"), files("name: a/c\n"))).toBe(false);
+  });
+
+  it("compares other files byte for byte, and the file set", () => {
+    expect(sameContent(files("name: a/b", "x"), files("name: a/b", "y"))).toBe(false);
+    const more = files("name: a/b");
+    more.set("extra", Buffer.from(""));
+    expect(sameContent(files("name: a/b"), more)).toBe(false);
+  });
+});

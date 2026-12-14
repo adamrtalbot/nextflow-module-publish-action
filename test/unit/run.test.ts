@@ -1,0 +1,132 @@
+import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import { checksum, createBundle, readModuleFiles } from "../../src/bundle.ts";
+import { Registry } from "../../src/registry.ts";
+import { run, type RunOptions } from "../../src/run.ts";
+import { fakeRegistry, moduleFiles, tempDir, validate, writeFiles } from "./helpers.ts";
+
+let registry: Awaited<ReturnType<typeof fakeRegistry>>;
+afterEach(() => registry?.close());
+
+function repo(modules: Record<string, Record<string, string>>): string[] {
+  const root = tempDir();
+  for (const [dir, files] of Object.entries(modules)) writeFiles(join(root, dir), files);
+  return Object.keys(modules).map((dir) => join(root, dir));
+}
+
+function options(modules: string[], extra: Partial<RunOptions> = {}): RunOptions {
+  return {
+    modules,
+    registry: new Registry({ url: registry.url, token: "secret", attempts: 1 }),
+    validate,
+    defaults: {},
+    dryRun: false,
+    ...extra,
+  };
+}
+
+const posts = () => registry.calls.filter((c) => c.method === "POST");
+
+describe("run", () => {
+  it("publishes new modules with a bearer token and a base64 bundle", async () => {
+    registry = await fakeRegistry();
+    const [dir] = repo({ hello: moduleFiles("acme/hello") });
+    const [result] = await run(options([dir!]));
+    expect(result).toMatchObject({ name: "acme/hello", version: "1.0.0", status: "published" });
+    expect(posts()).toHaveLength(1);
+    expect(posts()[0]).toMatchObject({ url: "/api/v1/modules/acme%2Fhello", authorization: "Bearer secret", body: { version: "1.0.0" } });
+    expect(checksum(Buffer.from(posts()[0]!.body!.bundle, "base64"))).toBe(result!.checksum);
+  });
+
+  it("checks the registry but publishes nothing in a dry run", async () => {
+    registry = await fakeRegistry();
+    const [dir] = repo({ hello: moduleFiles("acme/hello") });
+    expect((await run(options([dir!], { dryRun: true })))[0]!.status).toBe("new");
+    expect(posts()).toHaveLength(0);
+  });
+
+  it("skips a version already published with the same bundle", async () => {
+    const [dir] = repo({ hello: moduleFiles("acme/hello") });
+    const bundle = createBundle(await readModuleFiles(dir!));
+    registry = await fakeRegistry({ releases: { "acme/hello@1.0.0": { version: "1.0.0", bundle, checksum: checksum(bundle) } } });
+    expect((await run(options([dir!])))[0]!.status).toBe("unchanged");
+    expect(posts()).toHaveLength(0);
+  });
+
+  it("skips a version published with the same content in a differently built bundle", async () => {
+    const [dir] = repo({ hello: moduleFiles("acme/hello") });
+    const out = join(tempDir(), "cli.tgz");
+    execFileSync("tar", ["czf", out, "-C", dir!, "."], { env: { ...process.env, COPYFILE_DISABLE: "1" } }); // no macOS ._ files
+    const bundle = readFileSync(out);
+    registry = await fakeRegistry({ releases: { "acme/hello@1.0.0": { version: "1.0.0", bundle, checksum: checksum(bundle) } } });
+    const [result] = await run(options([dir!]));
+    expect(result!.checksum).not.toBe(checksum(bundle));
+    expect(result!.status).toBe("unchanged");
+  });
+
+  it("fails on a version published with different content, and publishes nothing else", async () => {
+    const [changed, fresh] = repo({ hello: moduleFiles("acme/hello"), other: moduleFiles("acme/other") });
+    const original = tempDir();
+    writeFiles(original, moduleFiles("acme/hello", { "main.nf": "process OLD {}\n" }));
+    const bundle = createBundle(await readModuleFiles(original));
+    registry = await fakeRegistry({ releases: { "acme/hello@1.0.0": { version: "1.0.0", bundle, checksum: checksum(bundle) } } });
+    const results = await run(options([changed!, fresh!]));
+    expect(results.map((r) => r.status)).toEqual(["conflict", "new"]);
+    expect(results[0]!.messages[0]).toContain("Bump the version");
+    expect(posts()).toHaveLength(0);
+  });
+
+  it("treats a revoked version as a conflict", async () => {
+    const [dir] = repo({ hello: moduleFiles("acme/hello") });
+    const bundle = createBundle(await readModuleFiles(dir!));
+    registry = await fakeRegistry({ releases: { "acme/hello@1.0.0": { version: "1.0.0", bundle, checksum: checksum(bundle), status: "REVOKED" } } });
+    expect((await run(options([dir!])))[0]!.status).toBe("conflict");
+  });
+
+  it("reports a registry error instead of assuming the version is new", async () => {
+    registry = await fakeRegistry({ failReads: 401 });
+    const [dir] = repo({ hello: moduleFiles("acme/hello") });
+    const [result] = await run(options([dir!]));
+    expect(result!.status).toBe("error");
+    expect(result!.messages[0]).toContain("HTTP 401 NOT_AUTHENTICATED");
+    expect(posts()).toHaveLength(0);
+  });
+
+  it("collects every validation error and blocks publishing", async () => {
+    registry = await fakeRegistry();
+    const [bad, good] = repo({
+      bad: { "main.nf": "x", "meta.yml": "name: hello\ndescription: x\n" },
+      good: moduleFiles("acme/good"),
+    });
+    const results = await run(options([bad!, good!]));
+    expect(results[0]!.status).toBe("invalid");
+    expect(results[0]!.messages.join("\n")).toMatch(/README\.md[\s\S]*version[\s\S]*name/);
+    expect(results[1]!.status).toBe("new");
+    expect(posts()).toHaveLength(0);
+  });
+
+  it("rejects two modules with the same name and version", async () => {
+    registry = await fakeRegistry();
+    const dirs = repo({ a: moduleFiles("acme/hello"), b: moduleFiles("acme/hello") });
+    expect((await run(options(dirs))).map((r) => r.status)).toEqual(["new", "invalid"]);
+    expect(posts()).toHaveLength(0);
+  });
+
+  it("fills a missing namespace, version and license, nf-core style", async () => {
+    registry = await fakeRegistry();
+    const [dir] = repo({ fastqc: { "main.nf": "x", "README.md": "x", "meta.yml": "name: fastqc\ndescription: QC\n" } });
+    const [result] = await run(options([dir!], { defaults: { namespace: "nf-core", version: "0.1.0", license: "MIT" } }));
+    expect(result).toMatchObject({ name: "nf-core/fastqc", version: "0.1.0", status: "published" });
+    expect(readFileSync(join(dir!, "meta.yml"), "utf8")).toBe("name: fastqc\ndescription: QC\n");
+  });
+
+  it("reports a publish failure and carries on", async () => {
+    registry = await fakeRegistry();
+    const dirs = repo({ a: moduleFiles("acme/a"), b: moduleFiles("acme/b") });
+    const results = await run(options(dirs, { registry: new Registry({ url: registry.url, token: "wrong", attempts: 1 }) }));
+    expect(results.map((r) => r.status)).toEqual(["failed", "failed"]);
+    expect(results[0]!.messages[0]).toContain("HTTP 401");
+  });
+});
