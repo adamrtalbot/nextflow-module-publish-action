@@ -27326,8 +27326,8 @@ async function changedFiles(base, fromMergeBase = false) {
   }
   const [{ stdout: top }, { stdout }] = await Promise.all([
     run("git", ["rev-parse", "--show-toplevel"]),
-    // -z prints paths raw: without it git quotes non-ASCII ones; A...B diffs from their merge base
-    run("git", ["diff", "-z", "--name-only", fromMergeBase ? `${ref}...HEAD` : `${ref}..HEAD`], { maxBuffer: 64 * 1024 * 1024 })
+    // -z prints paths raw: without it git quotes non-ASCII ones; --no-renames lists both sides of a move; A...B diffs from their merge base
+    run("git", ["diff", "-z", "--name-only", "--no-renames", fromMergeBase ? `${ref}...HEAD` : `${ref}..HEAD`], { maxBuffer: 64 * 1024 * 1024 })
   ]);
   return stdout.split("\0").filter(Boolean).map((file) => resolve(top.trim(), file));
 }

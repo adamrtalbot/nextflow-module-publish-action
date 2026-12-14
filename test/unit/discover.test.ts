@@ -104,6 +104,25 @@ describe("changedFiles", () => {
     }
   });
 
+  it("selects the module a file was moved out of", async () => {
+    const root = realpathSync(tempDir());
+    writeFiles(join(root, "modules/a"), { ...moduleFiles("acme/a"), "data.txt": "same content" });
+    writeFiles(join(root, "modules/b"), moduleFiles("acme/b"));
+    const git = (...args: string[]) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args], { cwd: root });
+    git("init", "-q");
+    git("add", "-A");
+    git("commit", "-qm", "one");
+    git("mv", "modules/a/data.txt", "modules/b/data.txt");
+    git("commit", "-qm", "two");
+    const cwd = process.cwd();
+    process.chdir(root);
+    try {
+      expect(filterChanged(["modules/a", "modules/b"], await changedFiles("HEAD~1"))).toEqual(["modules/a", "modules/b"]);
+    } finally {
+      process.chdir(cwd);
+    }
+  });
+
   it("diffs against a branch name missing from a shallow clone", async () => {
     const origin = realpathSync(tempDir());
     const git = (cwd: string, ...args: string[]) =>
