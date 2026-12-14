@@ -27048,7 +27048,7 @@ function info(message2) {
 
 // src/discover.ts
 import { execFile } from "node:child_process";
-import { readdir as readdir3, stat as stat2 } from "node:fs/promises";
+import { readdir as readdir3, stat as stat3 } from "node:fs/promises";
 import { dirname, join as join2, normalize, resolve } from "node:path";
 import { promisify } from "node:util";
 
@@ -27058,19 +27058,25 @@ import { setTimeout as sleep } from "node:timers/promises";
 // src/bundle.ts
 var import_yaml = __toESM(require_dist(), 1);
 import { createHash } from "node:crypto";
-import { readdir as readdir2, readFile } from "node:fs/promises";
+import { readdir as readdir2, readFile, stat as stat2 } from "node:fs/promises";
 import { join } from "node:path";
 import { gunzipSync, gzipSync } from "node:zlib";
 import { isDeepStrictEqual } from "node:util";
+var Files = class extends Map {
+  executable = /* @__PURE__ */ new Set();
+};
 var MODULE_INFO = ".module-info";
 async function readModuleFiles(dir) {
-  const files = /* @__PURE__ */ new Map();
+  const files = new Files();
   const walk2 = async (rel) => {
     for (const entry of await readdir2(join(dir, rel), { withFileTypes: true })) {
       const path = rel ? `${rel}/${entry.name}` : entry.name;
-      if (entry.name === MODULE_INFO || path === "modules") continue;
+      if (entry.name === MODULE_INFO || entry.name === ".git" || path === "modules") continue;
       if (entry.isDirectory()) await walk2(path);
-      else files.set(path, await readFile(join(dir, path)));
+      else {
+        files.set(path, await readFile(join(dir, path)));
+        if ((await stat2(join(dir, path))).mode & 73) files.executable.add(path);
+      }
     }
   };
   await walk2("");
@@ -27080,7 +27086,7 @@ function createBundle(files) {
   const blocks = [];
   for (const path of [...files.keys()].sort()) {
     const data = files.get(path);
-    blocks.push(tarHeader(path, data.length), data, Buffer.alloc(pad(data.length)));
+    blocks.push(tarHeader(path, data.length, files.executable.has(path)), data, Buffer.alloc(pad(data.length)));
   }
   blocks.push(Buffer.alloc(1024));
   return gzipSync(Buffer.concat(blocks), { level: 9 });
@@ -27090,7 +27096,7 @@ function checksum(bundle) {
 }
 function readBundle(bundle) {
   const tar = gunzipSync(bundle);
-  const files = /* @__PURE__ */ new Map();
+  const files = new Files();
   let longName;
   let offset = 0;
   while (offset + 512 <= tar.length) {
@@ -27144,7 +27150,7 @@ function paxPath(body) {
   }
   return void 0;
 }
-function tarHeader(path, size) {
+function tarHeader(path, size, executable) {
   const header = Buffer.alloc(512);
   let name = path;
   let prefix = "";
@@ -27155,7 +27161,7 @@ function tarHeader(path, size) {
     name = path.slice(cut + 1);
   }
   header.write(name, 0, 100, "utf8");
-  header.write("0000644\0", 100);
+  header.write(executable ? "0000755\0" : "0000644\0", 100);
   header.write("0000000\0", 108);
   header.write("0000000\0", 116);
   header.write(`${size.toString(8).padStart(11, "0")}\0`, 124);
@@ -27270,7 +27276,7 @@ async function discoverModules(paths) {
   const found = /* @__PURE__ */ new Set();
   for (const raw of paths) {
     const root = normalize(raw).replace(/\/+$/, "") || ".";
-    if (!(await stat2(root).catch(() => void 0))?.isDirectory()) throw new Error(`Path not found or not a directory: ${raw}`);
+    if (!(await stat3(root).catch(() => void 0))?.isDirectory()) throw new Error(`Path not found or not a directory: ${raw}`);
     const before = found.size;
     await walk(root, found);
     if (found.size === before) throw new Error(`No module (main.nf and meta.yml) found under ${raw}`);
@@ -27305,9 +27311,10 @@ async function changedFiles(base) {
   }
   const [{ stdout: top }, { stdout }] = await Promise.all([
     run("git", ["rev-parse", "--show-toplevel"]),
-    run("git", ["diff", "--name-only", ref, "HEAD"], { maxBuffer: 64 * 1024 * 1024 })
+    // -z prints paths raw: without it git quotes non-ASCII ones
+    run("git", ["diff", "-z", "--name-only", ref, "HEAD"], { maxBuffer: 64 * 1024 * 1024 })
   ]);
-  return stdout.split("\n").filter(Boolean).map((file) => resolve(top.trim(), file));
+  return stdout.split("\0").filter(Boolean).map((file) => resolve(top.trim(), file));
 }
 function filterChanged(modules, files) {
   const known = new Set(modules.map((dir) => resolve(dir)));

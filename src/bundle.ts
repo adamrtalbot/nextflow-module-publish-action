@@ -1,27 +1,36 @@
 import { createHash } from "node:crypto";
-import { readdir, readFile } from "node:fs/promises";
+import { readdir, readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { gunzipSync, gzipSync } from "node:zlib";
 import { isDeepStrictEqual } from "node:util";
 import { parse } from "yaml";
 
-/** Files of a module keyed by path relative to the module directory, `/`-separated. */
-export type Files = Map<string, Buffer>;
+/**
+ * Files of a module keyed by path relative to the module directory, `/`-separated.
+ * `executable` lists the paths bundled with mode 0755; content comparisons ignore it.
+ */
+export class Files extends Map<string, Buffer> {
+  readonly executable = new Set<string>();
+}
 
 const MODULE_INFO = ".module-info";
 
 /**
  * Read the files `nextflow module publish` would bundle: everything under the module
- * directory except `.module-info` files and the vendored `modules/` directory at its root.
+ * directory except `.module-info` files, `.git` entries (a module at the repository root
+ * holds the repository's own) and the vendored `modules/` directory at its root.
  */
 export async function readModuleFiles(dir: string): Promise<Files> {
-  const files: Files = new Map();
+  const files = new Files();
   const walk = async (rel: string): Promise<void> => {
     for (const entry of await readdir(join(dir, rel), { withFileTypes: true })) {
       const path = rel ? `${rel}/${entry.name}` : entry.name;
-      if (entry.name === MODULE_INFO || path === "modules") continue;
+      if (entry.name === MODULE_INFO || entry.name === ".git" || path === "modules") continue;
       if (entry.isDirectory()) await walk(path);
-      else files.set(path, await readFile(join(dir, path)));
+      else {
+        files.set(path, await readFile(join(dir, path)));
+        if ((await stat(join(dir, path))).mode & 0o111) files.executable.add(path);
+      }
     }
   };
   await walk("");
@@ -37,7 +46,7 @@ export function createBundle(files: Files): Buffer {
   const blocks: Buffer[] = [];
   for (const path of [...files.keys()].sort()) {
     const data = files.get(path)!;
-    blocks.push(tarHeader(path, data.length), data, Buffer.alloc(pad(data.length)));
+    blocks.push(tarHeader(path, data.length, files.executable.has(path)), data, Buffer.alloc(pad(data.length)));
   }
   blocks.push(Buffer.alloc(1024));
   return gzipSync(Buffer.concat(blocks), { level: 9 });
@@ -50,7 +59,7 @@ export function checksum(bundle: Buffer): string {
 /** Regular files of a tar.gz bundle. Reads ustar, GNU long names and pax paths. */
 export function readBundle(bundle: Buffer): Files {
   const tar = gunzipSync(bundle);
-  const files: Files = new Map();
+  const files = new Files();
   let longName: string | undefined;
   let offset = 0;
   while (offset + 512 <= tar.length) {
@@ -86,7 +95,7 @@ export function readBundle(bundle: Buffer): Files {
  * Whether two sets of module files have the same content. `meta.yml` is compared as parsed
  * YAML, because the registry rewrites it on import; every other file is compared byte for byte.
  */
-export function sameContent(a: Files, b: Files): boolean {
+export function sameContent(a: ReadonlyMap<string, Buffer>, b: ReadonlyMap<string, Buffer>): boolean {
   if (a.size !== b.size) return false;
   for (const [path, data] of a) {
     const other = b.get(path);
@@ -117,7 +126,7 @@ function paxPath(body: Buffer): string | undefined {
   return undefined;
 }
 
-function tarHeader(path: string, size: number): Buffer {
+function tarHeader(path: string, size: number, executable: boolean): Buffer {
   const header = Buffer.alloc(512);
   let name = path;
   let prefix = "";
@@ -128,7 +137,7 @@ function tarHeader(path: string, size: number): Buffer {
     name = path.slice(cut + 1);
   }
   header.write(name, 0, 100, "utf8");
-  header.write("0000644\0", 100); // mode
+  header.write(executable ? "0000755\0" : "0000644\0", 100); // mode
   header.write("0000000\0", 108); // uid
   header.write("0000000\0", 116); // gid
   header.write(`${size.toString(8).padStart(11, "0")}\0`, 124);

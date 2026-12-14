@@ -52,6 +52,24 @@ describe("changedFiles", () => {
     }
   });
 
+  it("matches modules whose paths have non-ASCII characters", async () => {
+    const root = realpathSync(tempDir());
+    writeFiles(join(root, "modules/café"), moduleFiles("acme/cafe"));
+    const git = (...args: string[]) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args], { cwd: root });
+    git("init", "-q");
+    git("add", "-A");
+    git("commit", "-qm", "one");
+    writeFiles(join(root, "modules/café"), { "main.nf": "changed" });
+    git("commit", "-qam", "two");
+    const cwd = process.cwd();
+    process.chdir(root);
+    try {
+      expect(filterChanged(["modules/café"], await changedFiles("HEAD~1"))).toEqual(["modules/café"]);
+    } finally {
+      process.chdir(cwd);
+    }
+  });
+
   it("diffs against a branch name missing from a shallow clone", async () => {
     const origin = realpathSync(tempDir());
     const git = (cwd: string, ...args: string[]) =>

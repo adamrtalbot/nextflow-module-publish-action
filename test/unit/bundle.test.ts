@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { checksum, createBundle, readBundle, readModuleFiles, sameContent } from "../../src/bundle.ts";
@@ -40,6 +40,23 @@ describe("bundle", () => {
     const dir = tempDir();
     writeFiles(dir, moduleFiles("acme/hello", { ".module-info": "x", "modules/dep/main.nf": "x", "tests/main.nf.test": "x" }));
     expect([...(await readModuleFiles(dir)).keys()].sort()).toEqual(["README.md", "main.nf", "meta.yml", "tests/main.nf.test"]);
+  });
+
+  it("leaves out .git at any depth but keeps other hidden files", async () => {
+    const dir = tempDir();
+    writeFiles(dir, moduleFiles("acme/hello", { ".git/HEAD": "x", "sub/.git": "x", ".github/ci.yml": "x" }));
+    expect([...(await readModuleFiles(dir)).keys()].sort()).toEqual([".github/ci.yml", "README.md", "main.nf", "meta.yml"]);
+  });
+
+  it("keeps the executable bit of files executable on disk", async () => {
+    const dir = tempDir();
+    writeFiles(dir, moduleFiles("acme/hello", { "resources/usr/bin/tool.sh": "echo hi" }));
+    chmodSync(join(dir, "resources/usr/bin/tool.sh"), 0o755);
+    const out = tempDir();
+    writeFileSync(join(out, "b.tgz"), createBundle(await readModuleFiles(dir)));
+    const listing = execFileSync("tar", ["tvzf", join(out, "b.tgz")]).toString();
+    expect(listing).toMatch(/^-rwxr-xr-x .*resources\/usr\/bin\/tool\.sh$/m);
+    expect(listing).toMatch(/^-rw-r--r-- .*main\.nf$/m);
   });
 
   it("reads bundles made by the system tar, which carry owners, mtimes and directory entries", async () => {

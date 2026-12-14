@@ -68,10 +68,11 @@ export async function changedFiles(base: string): Promise<string[]> {
   // git prints paths relative to the repository root, which need not be the working directory
   const [{ stdout: top }, { stdout }] = await Promise.all([
     run("git", ["rev-parse", "--show-toplevel"]),
-    run("git", ["diff", "--name-only", ref, "HEAD"], { maxBuffer: 64 * 1024 * 1024 }),
+    // -z prints paths raw: without it git quotes non-ASCII ones
+    run("git", ["diff", "-z", "--name-only", ref, "HEAD"], { maxBuffer: 64 * 1024 * 1024 }),
   ]);
   return stdout
-    .split("\n")
+    .split("\0")
     .filter(Boolean)
     .map((file) => resolve(top.trim(), file));
 }
