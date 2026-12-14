@@ -26426,7 +26426,7 @@ var require_public_api = __commonJS({
       }
       return doc;
     }
-    function parse2(src, reviver, options) {
+    function parse3(src, reviver, options) {
       let _reviver = void 0;
       if (typeof reviver === "function") {
         _reviver = reviver;
@@ -26467,7 +26467,7 @@ var require_public_api = __commonJS({
         return value.toString(options);
       return new Document.Document(value, _replacer, options).toString(options);
     }
-    exports.parse = parse2;
+    exports.parse = parse3;
     exports.parseAllDocuments = parseAllDocuments;
     exports.parseDocument = parseDocument2;
     exports.stringify = stringify;
@@ -27047,8 +27047,9 @@ function info(message2) {
 }
 
 // src/discover.ts
+var import_yaml2 = __toESM(require_dist(), 1);
 import { execFile } from "node:child_process";
-import { readdir as readdir3, stat as stat3 } from "node:fs/promises";
+import { readdir as readdir3, readFile as readFile2, stat as stat3 } from "node:fs/promises";
 import { dirname, join as join2, normalize, resolve } from "node:path";
 import { promisify } from "node:util";
 
@@ -27326,6 +27327,20 @@ async function changedFiles(base, fromMergeBase = false) {
   ]);
   return stdout.split("\0").filter(Boolean).map((file) => resolve(top.trim(), file));
 }
+async function filterKinds(modules, kinds) {
+  const wanted = new Set(kinds.map((k) => k.toLowerCase()));
+  const keep = await Promise.all(
+    modules.map(async (dir) => {
+      try {
+        const kind = (0, import_yaml2.parse)(await readFile2(join2(dir, "meta.yml"), "utf8"))?.kind ?? "Process";
+        return wanted.has(String(kind).toLowerCase());
+      } catch {
+        return true;
+      }
+    })
+  );
+  return modules.filter((_, i) => keep[i]);
+}
 function filterChanged(modules, files) {
   const known = new Set(modules.map((dir) => resolve(dir)));
   const hit = /* @__PURE__ */ new Set();
@@ -27341,12 +27356,12 @@ function filterChanged(modules, files) {
 }
 
 // src/module.ts
-var import_yaml2 = __toESM(require_dist(), 1);
+var import_yaml3 = __toESM(require_dist(), 1);
 async function stageModule(path, defaults) {
   const files = await readModuleFiles(path);
   const meta = files.get("meta.yml");
   if (!meta) throw new Error("Missing meta.yml");
-  const doc = (0, import_yaml2.parseDocument)(meta.toString("utf8"));
+  const doc = (0, import_yaml3.parseDocument)(meta.toString("utf8"));
   if (doc.errors.length) throw new Error(`Invalid meta.yml: ${doc.errors.map((e) => e.message).join("; ")}`);
   let changed = false;
   const name = scalarText(doc, "name");
@@ -27354,7 +27369,7 @@ async function stageModule(path, defaults) {
     doc.set("name", `${defaults.namespace}/${pathName(path, defaults.namespace) ?? name}`);
     changed = true;
   }
-  for (const key of ["version", "license", "kind"]) {
+  for (const key of ["version", "license"]) {
     if (defaults[key] && !scalarText(doc, key)) {
       doc.set(key, defaults[key]);
       changed = true;
@@ -27372,7 +27387,7 @@ async function stageModule(path, defaults) {
 }
 function scalarText(doc, key) {
   const node = doc.get(key, true);
-  if ((0, import_yaml2.isScalar)(node)) {
+  if ((0, import_yaml3.isScalar)(node)) {
     if (typeof node.value === "string" || node.value == null) return node.value ?? "";
     return node.source ?? String(node.value);
   }
@@ -27503,8 +27518,11 @@ async function main() {
     pushBeforeSha: event.before
   }) : void 0;
   const [found, files] = await Promise.all([discoverModules(paths.length ? paths : ["."]), base ? changedFiles(base, Boolean(since)) : void 0]);
-  const modules = files ? filterChanged(found, files) : found;
-  if (base) info(`${modules.length} module(s) changed since ${base.slice(0, 7)}`);
+  const changed = files ? filterChanged(found, files) : found;
+  if (base) info(`${changed.length} module(s) changed since ${base.slice(0, 7)}`);
+  const kinds = getInput("kind").split(/[\s,]+/).filter(Boolean);
+  const modules = kinds.length ? await filterKinds(changed, kinds) : changed;
+  if (kinds.length) info(`${modules.length} module(s) of kind ${kinds.join(", ")}`);
   setOutput("modules", modules);
   info(`Selected ${modules.length} module(s)`);
   const results = await run2({
@@ -27514,7 +27532,6 @@ async function main() {
       namespace: getInput("namespace"),
       version: getInput("version"),
       license: getInput("license"),
-      kind: getInput("kind"),
       generateReadme: getBooleanInput("generate-readme")
     },
     dryRun,

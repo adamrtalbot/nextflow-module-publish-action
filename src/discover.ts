@@ -1,7 +1,8 @@
 import { execFile } from "node:child_process";
-import { readdir, stat } from "node:fs/promises";
+import { readdir, readFile, stat } from "node:fs/promises";
 import { dirname, join, normalize, resolve } from "node:path";
 import { promisify } from "node:util";
+import { parse } from "yaml";
 import { message } from "./registry.ts";
 
 const run = promisify(execFile);
@@ -91,6 +92,26 @@ export async function changedFiles(base: string, fromMergeBase = false): Promise
     .split("\0")
     .filter(Boolean)
     .map((file) => resolve(top.trim(), file));
+}
+
+/**
+ * Modules whose meta.yml declares one of `kinds` (case-insensitive). Like the registry, a
+ * module with no kind counts as a Process. A meta.yml that can't be read is kept, so the
+ * run reports it rather than skipping it.
+ */
+export async function filterKinds(modules: string[], kinds: string[]): Promise<string[]> {
+  const wanted = new Set(kinds.map((k) => k.toLowerCase()));
+  const keep = await Promise.all(
+    modules.map(async (dir) => {
+      try {
+        const kind: unknown = parse(await readFile(join(dir, "meta.yml"), "utf8"))?.kind ?? "Process";
+        return wanted.has(String(kind).toLowerCase());
+      } catch {
+        return true;
+      }
+    }),
+  );
+  return modules.filter((_, i) => keep[i]);
 }
 
 /**

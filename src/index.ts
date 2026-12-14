@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import * as core from "@actions/core";
-import { baseCommit, changedFiles, discoverModules, filterChanged } from "./discover.ts";
+import { baseCommit, changedFiles, discoverModules, filterChanged, filterKinds } from "./discover.ts";
 import { message, Registry } from "./registry.ts";
 import { isFailure, type Result, run } from "./run.ts";
 
@@ -22,8 +22,11 @@ async function main(): Promise<void> {
       })
     : undefined;
   const [found, files] = await Promise.all([discoverModules(paths.length ? paths : ["."]), base ? changedFiles(base, Boolean(since)) : undefined]);
-  const modules = files ? filterChanged(found, files) : found;
-  if (base) core.info(`${modules.length} module(s) changed since ${base.slice(0, 7)}`);
+  const changed = files ? filterChanged(found, files) : found;
+  if (base) core.info(`${changed.length} module(s) changed since ${base.slice(0, 7)}`);
+  const kinds = core.getInput("kind").split(/[\s,]+/).filter(Boolean);
+  const modules = kinds.length ? await filterKinds(changed, kinds) : changed;
+  if (kinds.length) core.info(`${modules.length} module(s) of kind ${kinds.join(", ")}`);
   core.setOutput("modules", modules);
   core.info(`Selected ${modules.length} module(s)`);
 
@@ -34,7 +37,6 @@ async function main(): Promise<void> {
       namespace: core.getInput("namespace"),
       version: core.getInput("version"),
       license: core.getInput("license"),
-      kind: core.getInput("kind"),
       generateReadme: core.getBooleanInput("generate-readme"),
     },
     dryRun,

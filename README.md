@@ -89,11 +89,13 @@ jobs:
 
 The registry stores subworkflows as modules too. The action publishes them as written, so `meta.yml` and `main.nf` need the registry's format:
 
-- `kind: Workflow` in `meta.yml`, or the `kind: Workflow` input for modules that have none. Without it the registry treats the module as a process and rejects a `main.nf` with no `process` block.
+- `kind: Workflow` in `meta.yml`. Without it the registry treats the module as a process and rejects a `main.nf` with no `process` block.
 - `include` statements that use registry names (`from 'nf-core/bowtie2/align'`) instead of relative paths.
 - `requires.modules` in `meta.yml`, listing each included module as `name@version`.
 
 The registry checks the kind and the format of `requires.modules`. It doesn't check includes, or whether the required modules exist.
+
+`kind` picks which kinds of module to publish, read from each `meta.yml`. Set `kind: Process` to publish processes and skip workflows, `kind: Workflow` for the reverse, or leave it empty for both. A module with no `kind` counts as a process, as in the registry. The registry has no API for publishing pipelines yet, so `kind: Pipeline` selects modules the registry will reject.
 
 The registry imports nf-core subworkflows and converts them to this format on its own, so don't point the action at `subworkflows/nf-core`.
 
@@ -106,10 +108,10 @@ The registry imports nf-core subworkflows and converts them to this format on it
 | `dry-run` | `true` | Check the registry without uploading. Set to `false` to publish. |
 | `changed-only` | `false` | Only select modules changed since the base commit. Fails if there is none and `since` is unset. |
 | `since` | | Commit SHA or branch name to diff against, from the point HEAD branched off it. Defaults to the pull request base or the previous push. |
+| `kind` | | Kinds of module to select, from each `meta.yml`: `Process`, `Workflow`, or both (comma or newline separated). A module with no kind is a `Process`. Empty selects every kind. |
 | `namespace` | | Namespace for module names that have none. |
 | `version` | | Version for modules with none, e.g. `0.0.0-` and a short commit SHA. |
 | `license` | | License for modules with none. |
-| `kind` | | Kind for modules with none: `Process` or `Workflow`. The registry treats a module with no kind as a `Process`. |
 | `generate-readme` | `false` | Generate a README.md from `meta.yml` for modules that have none. |
 | `registry-url` | `https://registry.nextflow.io/api` | Registry API URL. |
 

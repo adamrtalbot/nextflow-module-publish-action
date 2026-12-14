@@ -25,6 +25,10 @@ inputs:
     description: Commit SHA or branch name to diff against when changed-only is true, from the point HEAD branched off it (a shallow clone fetches full history to find it). Defaults to the PR base or the previous push.
     required: false
     default: ""
+  kind:
+    description: Only select modules whose meta.yml declares one of these kinds, e.g. `Process` or `Workflow` (comma or newline separated, case-insensitive). A module with no kind counts as a `Process`, as in the registry. Empty selects every kind.
+    required: false
+    default: ""
   namespace:
     description: Namespace for module names that have none. Below a folder of that name, the name follows the path (modules/nf-core/bwa/mem gives nf-core/bwa/mem); elsewhere it is prefixed (fastqc gives nf-core/fastqc).
     required: false
@@ -35,10 +39,6 @@ inputs:
     default: ""
   license:
     description: License for modules whose meta.yml has none.
-    required: false
-    default: ""
-  kind:
-    description: Kind for modules whose meta.yml has none, `Process` or `Workflow`. The registry treats a module without a kind as a `Process`.
     required: false
     default: ""
   generate-readme:

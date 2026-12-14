@@ -6,8 +6,6 @@ export interface Defaults {
   namespace?: string;
   version?: string;
   license?: string;
-  /** Module kind, e.g. Workflow. The registry treats a module without one as a Process. */
-  kind?: string;
   /** Write a README.md from meta.yml for modules that have none. */
   generateReadme?: boolean;
 }
@@ -38,7 +36,7 @@ export async function stageModule(path: string, defaults: Defaults): Promise<Sta
     doc.set("name", `${defaults.namespace}/${pathName(path, defaults.namespace) ?? name}`);
     changed = true;
   }
-  for (const key of ["version", "license", "kind"] as const) {
+  for (const key of ["version", "license"] as const) {
     // a key with no value (`version:`) counts as missing
     if (defaults[key] && !scalarText(doc, key)) {
       doc.set(key, defaults[key]);
