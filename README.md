@@ -57,7 +57,7 @@ A dry run checks the registry without uploading, so a pull request shows which m
 nf-core `meta.yml` files have no namespace, version or license, and nf-core modules have no README. These inputs fill the gaps in the bundle and leave the files in your repository alone:
 
 - `namespace: nf-core` names each module after its path below the `nf-core` folder, as the registry does: `modules/nf-core/bwa/mem` becomes `nf-core/bwa/mem`.
-- `version: 0.0.0-${{ github.sha }}` gives every changed module the commit being built, as the registry does when it imports nf-core modules. Pair it with `changed-only`, or every module gets a new version on every run.
+- `version: 0.0.0-<short sha>` gives every changed module the commit being built, as the registry does when it imports nf-core modules. The registry uses the 7-character SHA, so shorten `github.sha` in an earlier step. Pair it with `changed-only`, or every module gets a new version on every run.
 - `generate-readme: true` writes a README.md from `meta.yml`. Without one, the registry shows the `meta.yml` description.
 
 ```yaml
@@ -71,12 +71,14 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+      - id: sha
+        run: echo "short=${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
       - uses: adamrtalbot/nextflow-module-publish-action@main
         with:
           path: modules/nf-core
           changed-only: true
           namespace: nf-core
-          version: 0.0.0-${{ github.sha }}
+          version: 0.0.0-${{ steps.sha.outputs.short }}
           license: MIT License
           generate-readme: true
           token: ${{ secrets.NXF_REGISTRY_TOKEN }}
@@ -93,7 +95,7 @@ jobs:
 | `changed-only` | `false` | Only select modules changed since the base commit. Fails if there is none and `since` is unset. |
 | `since` | | Commit SHA or branch name to diff against. Defaults to the pull request base or the previous push. |
 | `namespace` | | Namespace for module names that have none. |
-| `version` | | Version for modules with none, e.g. `0.0.0-${{ github.sha }}`. |
+| `version` | | Version for modules with none, e.g. `0.0.0-` and a short commit SHA. |
 | `license` | | License for modules with none. |
 | `generate-readme` | `false` | Generate a README.md from `meta.yml` for modules that have none. |
 | `registry-url` | `https://registry.nextflow.io/api` | Registry API URL. |

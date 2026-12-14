@@ -30,7 +30,7 @@ inputs:
     required: false
     default: ""
   version:
-    description: Version for modules whose meta.yml has none, e.g. 0.0.0- followed by the github.sha expression. Pair it with changed-only, or every module gets a new version on every run.
+    description: Version for modules whose meta.yml has none, e.g. 0.0.0- followed by a short commit SHA. Pair it with changed-only, or every module gets a new version on every run.
     required: false
     default: ""
   license:
