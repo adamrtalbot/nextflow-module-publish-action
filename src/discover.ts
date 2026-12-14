@@ -3,7 +3,10 @@ import { readdir, readFile, stat } from "node:fs/promises";
 import { dirname, join, normalize, relative, resolve, sep } from "node:path";
 import { promisify } from "node:util";
 import { parse } from "yaml";
+import type { components } from "./api/schema.d.ts";
 import { message } from "./registry.ts";
+
+type ModuleKind = components["schemas"]["ModuleKind"];
 
 const run = promisify(execFile);
 const SKIP_DIRS = new Set(["node_modules", "tests"]);
@@ -96,18 +99,19 @@ export async function changedFiles(base: string, fromMergeBase = false): Promise
     .map((file) => resolve(top.trim(), file));
 }
 
+const KINDS: readonly ModuleKind[] = ["Process", "Workflow"];
+
 /**
- * Modules whose meta.yml declares one of `kinds` (case-insensitive). Like the registry, a
- * module with no kind counts as a Process. A meta.yml that can't be read is kept, so the
- * run reports it rather than skipping it.
+ * Modules whose meta.yml declares `kind`, which must be one of the registry's kinds (exact
+ * case, as the registry matches). Like the registry, a module with no kind counts as a
+ * Process. A meta.yml that can't be read is kept, so the run reports it rather than skipping it.
  */
-export async function filterKinds(modules: string[], kinds: string[]): Promise<string[]> {
-  const wanted = new Set(kinds.map((k) => k.toLowerCase()));
+export async function filterKind(modules: string[], kind: string): Promise<string[]> {
+  if (!KINDS.includes(kind as ModuleKind)) throw new Error(`kind must be ${KINDS.join(" or ")}, not '${kind}'`);
   const keep = await Promise.all(
     modules.map(async (dir) => {
       try {
-        const kind: unknown = parse(await readFile(join(dir, "meta.yml"), "utf8"))?.kind ?? "Process";
-        return wanted.has(String(kind).toLowerCase());
+        return (parse(await readFile(join(dir, "meta.yml"), "utf8"))?.kind ?? "Process") === kind;
       } catch {
         return true;
       }

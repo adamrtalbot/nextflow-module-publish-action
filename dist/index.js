@@ -27331,13 +27331,13 @@ async function changedFiles(base, fromMergeBase = false) {
   ]);
   return stdout.split("\0").filter(Boolean).map((file) => resolve(top.trim(), file));
 }
-async function filterKinds(modules, kinds) {
-  const wanted = new Set(kinds.map((k) => k.toLowerCase()));
+var KINDS = ["Process", "Workflow"];
+async function filterKind(modules, kind) {
+  if (!KINDS.includes(kind)) throw new Error(`kind must be ${KINDS.join(" or ")}, not '${kind}'`);
   const keep = await Promise.all(
     modules.map(async (dir) => {
       try {
-        const kind = (0, import_yaml2.parse)(await readFile2(join2(dir, "meta.yml"), "utf8"))?.kind ?? "Process";
-        return wanted.has(String(kind).toLowerCase());
+        return ((0, import_yaml2.parse)(await readFile2(join2(dir, "meta.yml"), "utf8"))?.kind ?? "Process") === kind;
       } catch {
         return true;
       }
@@ -27524,9 +27524,9 @@ async function main() {
   const [found, files] = await Promise.all([discoverModules(paths.length ? paths : ["."]), base ? changedFiles(base, Boolean(since)) : void 0]);
   const changed = files ? filterChanged(found, files) : found;
   if (base) info(`${changed.length} module(s) changed since ${base.slice(0, 7)}`);
-  const kinds = getInput("kind").split(/[\s,]+/).filter(Boolean);
-  const modules = kinds.length ? await filterKinds(changed, kinds) : changed;
-  if (kinds.length) info(`${modules.length} module(s) of kind ${kinds.join(", ")}`);
+  const kind = getInput("kind");
+  const modules = kind ? await filterKind(changed, kind) : changed;
+  if (kind) info(`${modules.length} module(s) of kind ${kind}`);
   setOutput("modules", modules);
   info(`Selected ${modules.length} module(s)`);
   const results = await run2({

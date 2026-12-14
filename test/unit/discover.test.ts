@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { execFileSync } from "node:child_process";
 import { realpathSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { baseCommit, changedFiles, discoverModules, filterChanged, filterKinds } from "../../src/discover.ts";
+import { baseCommit, changedFiles, discoverModules, filterChanged, filterKind } from "../../src/discover.ts";
 import { moduleFiles, tempDir, writeFiles } from "./helpers.ts";
 
 describe("discoverModules", () => {
@@ -37,21 +37,22 @@ describe("discoverModules", () => {
   });
 });
 
-describe("filterKinds", () => {
+describe("filterKind", () => {
   it("keeps modules whose meta.yml declares a wanted kind, a missing kind counting as Process", async () => {
     const root = tempDir();
     writeFiles(root, {
       "proc/meta.yml": "name: acme/proc\n",
       "flow/meta.yml": "name: acme/flow\nkind: Workflow\n",
-      "pipe/meta.yml": "name: acme/pipe\nkind: Pipeline\n",
+      "lower/meta.yml": "name: acme/lower\nkind: workflow\n",
       "broken/meta.yml": "name: [\n",
     });
-    const dirs = ["proc", "flow", "pipe", "broken"].map((d) => join(root, d));
-    const names = async (kinds: string[]) => (await filterKinds(dirs, kinds)).map((d) => d.slice(root.length + 1));
-    expect(await names(["Process"])).toEqual(["proc", "broken"]);
-    expect(await names(["workflow"])).toEqual(["flow", "broken"]);
-    expect(await names(["Process", "Workflow"])).toEqual(["proc", "flow", "broken"]);
-    expect(await names(["Pipeline"])).toEqual(["pipe", "broken"]);
+    const dirs = ["proc", "flow", "lower", "broken"].map((d) => join(root, d));
+    const names = async (kind: string) => (await filterKind(dirs, kind)).map((d) => d.slice(root.length + 1));
+    expect(await names("Process")).toEqual(["proc", "broken"]);
+    expect(await names("Workflow")).toEqual(["flow", "broken"]);
+    // the registry matches kind case-sensitively, so a typo or other case is an error
+    await expect(names("workflow")).rejects.toThrow("kind must be Process or Workflow, not 'workflow'");
+    await expect(names("Process,Workflow")).rejects.toThrow("kind must be Process or Workflow");
   });
 });
 

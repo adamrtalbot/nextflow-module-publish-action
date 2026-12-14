@@ -26,7 +26,7 @@ inputs:
     required: false
     default: ""
   kind:
-    description: Publish only `Process` or `Workflow` modules, as each meta.yml declares. Empty publishes both.
+    description: Publish only `Process` or `Workflow` modules (exact case), as each meta.yml declares. Empty publishes both; any other value fails the step.
     required: false
     default: ""
   namespace:

@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import * as core from "@actions/core";
-import { baseCommit, changedFiles, discoverModules, filterChanged, filterKinds } from "./discover.ts";
+import { baseCommit, changedFiles, discoverModules, filterChanged, filterKind } from "./discover.ts";
 import { message, Registry } from "./registry.ts";
 import { isFailure, type Result, run } from "./run.ts";
 
@@ -24,9 +24,9 @@ async function main(): Promise<void> {
   const [found, files] = await Promise.all([discoverModules(paths.length ? paths : ["."]), base ? changedFiles(base, Boolean(since)) : undefined]);
   const changed = files ? filterChanged(found, files) : found;
   if (base) core.info(`${changed.length} module(s) changed since ${base.slice(0, 7)}`);
-  const kinds = core.getInput("kind").split(/[\s,]+/).filter(Boolean);
-  const modules = kinds.length ? await filterKinds(changed, kinds) : changed;
-  if (kinds.length) core.info(`${modules.length} module(s) of kind ${kinds.join(", ")}`);
+  const kind = core.getInput("kind");
+  const modules = kind ? await filterKind(changed, kind) : changed;
+  if (kind) core.info(`${modules.length} module(s) of kind ${kind}`);
   core.setOutput("modules", modules);
   core.info(`Selected ${modules.length} module(s)`);
 
