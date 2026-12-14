@@ -47,7 +47,9 @@ export async function stageModule(path: string, defaults: Defaults): Promise<Sta
 
   const spec = (doc.toJS() ?? {}) as Record<string, unknown>;
   const staged: StagedModule = { name: scalarText(doc, "name"), version: scalarText(doc, "version"), files };
-  if (!staged.name || !staged.version) throw new Error("meta.yml needs a name and a version (or set the namespace and version inputs)");
+  // the namespace input only prefixes an existing name, so it cannot stand in for a missing one
+  if (!staged.name) throw new Error("meta.yml has no name");
+  if (!staged.version) throw new Error("meta.yml has no version (set it in meta.yml or with the version input)");
   if (defaults.generateReadme && !files.has("README.md")) {
     files.set("README.md", Buffer.from(readme(spec)));
     staged.generatedReadme = true;

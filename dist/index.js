@@ -27381,7 +27381,8 @@ async function stageModule(path, defaults) {
   if (changed) files.set("meta.yml", Buffer.from(doc.toString()));
   const spec = doc.toJS() ?? {};
   const staged = { name: scalarText(doc, "name"), version: scalarText(doc, "version"), files };
-  if (!staged.name || !staged.version) throw new Error("meta.yml needs a name and a version (or set the namespace and version inputs)");
+  if (!staged.name) throw new Error("meta.yml has no name");
+  if (!staged.version) throw new Error("meta.yml has no version (set it in meta.yml or with the version input)");
   if (defaults.generateReadme && !files.has("README.md")) {
     files.set("README.md", Buffer.from(readme(spec)));
     staged.generatedReadme = true;

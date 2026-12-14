@@ -150,6 +150,12 @@ describe("run", () => {
     expect(result!.status).toBe("invalid");
     expect(posts()).toHaveLength(0);
   });
+  it("says a missing name is missing, even with a namespace set", async () => {
+    registry = await fakeRegistry();
+    const [dir] = repo({ hello: { "main.nf": "x", "meta.yml": "version: 1.0.0\n" } });
+    const [result] = await run(options([dir!], { defaults: { namespace: "nf-core" } }));
+    expect(result).toMatchObject({ status: "invalid", messages: ["meta.yml has no name"] });
+  });
   it("reports the second of two modules with the same name and version", async () => {
     registry = await fakeRegistry();
     const dirs = repo({ a: moduleFiles("acme/hello"), b: moduleFiles("acme/hello", { "main.nf": "different" }) });

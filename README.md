@@ -41,7 +41,7 @@ Set `changed-only: true` to publish only modules changed since the pull request 
 
 ### nf-core modules
 
-nf-core modules have no namespace, version or license in `meta.yml`. Fill them in with inputs:
+nf-core modules and subworkflows have no namespace, version or license in `meta.yml`. Fill them in with inputs:
 
 ```yaml
     steps:
@@ -50,7 +50,9 @@ nf-core modules have no namespace, version or license in `meta.yml`. Fill them i
         run: echo "short=${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
       - uses: adamrtalbot/nextflow-module-publish-action@main
         with:
-          path: modules/nf-core
+          path: |
+            modules/nf-core
+            subworkflows/nf-core
           changed-only: true
           namespace: nf-core
           version: 0.0.0-${{ steps.sha.outputs.short }}
@@ -60,7 +62,7 @@ nf-core modules have no namespace, version or license in `meta.yml`. Fill them i
           dry-run: ${{ github.event_name == 'pull_request' }}
 ```
 
-`modules/nf-core/bwa/mem` publishes as `nf-core/bwa/mem`. Keep `changed-only` on, or every module gets a new version on every run.
+`modules/nf-core/bwa/mem` publishes as `nf-core/bwa/mem`, and `subworkflows/nf-core/fastq_align_bwa` as `nf-core/fastq_align_bwa`. Keep `changed-only` on, or every module gets a new version on every run.
 
 ## Inputs
 
@@ -87,3 +89,40 @@ nf-core modules have no namespace, version or license in `meta.yml`. Fill them i
 | `published` | JSON array of `name@version` published by this run. |
 
 `status` is one of `new`, `published`, `unchanged`, `invalid`, `conflict`, `error` or `failed`. The last four fail the step.
+
+## Example output
+
+A pull request dry run logs one line per module:
+
+```
+2 module(s) changed since 3f2a9c1
+Selected 2 module(s)
+new       nf-core/fastqc@0.0.0-8b1d2e4 (modules/nf-core/fastqc)
+unchanged nf-core/multiqc@1.2.0 (modules/nf-core/multiqc)
+```
+
+`new` means the registry doesn't have that version yet, so the push to `main` will publish it:
+
+```
+Published nf-core/fastqc@0.0.0-8b1d2e4
+published nf-core/fastqc@0.0.0-8b1d2e4 (modules/nf-core/fastqc)
+```
+
+A module that fails is annotated on its `meta.yml`, and the step fails at the end:
+
+```
+conflict  nf-core/bwa/mem@1.0.0 (modules/nf-core/bwa/mem)
+Error: nf-core/bwa/mem@1.0.0 is already published with different content (registry sha256:…). Bump the version in meta.yml.
+Error: 1 of 3 module(s) failed
+```
+
+The job summary lists every module that isn't `unchanged`, with its status and any registry error.
+
+The `results` output for the dry run above:
+
+```json
+[
+  {"path": "modules/nf-core/fastqc", "name": "nf-core/fastqc", "version": "0.0.0-8b1d2e4", "status": "new", "checksum": "sha256:…"},
+  {"path": "modules/nf-core/multiqc", "name": "nf-core/multiqc", "version": "1.2.0", "status": "unchanged", "checksum": "sha256:…"}
+]
+```
