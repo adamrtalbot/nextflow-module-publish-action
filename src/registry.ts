@@ -24,7 +24,7 @@ export interface RegistryOptions {
   token?: string;
   /** Per-request timeout in milliseconds. */
   timeout?: number;
-  /** Attempts for reads that fail with a network error or a 5xx. Publishing is never retried. */
+  /** Attempts for reads that fail with a network error, a 429 or a 5xx. Publishing is never retried. */
   attempts?: number;
 }
 
@@ -45,8 +45,13 @@ export class Registry {
   /** The release of `name` at `version`, or undefined when the registry has none. */
   async getRelease(name: string, version: string): Promise<Release | undefined> {
     const res = await this.read(this.path(name, version));
-    if (res.status === 404) return undefined;
-    if (!res.ok) throw await errorFrom(res, `Cannot look up ${name}@${version}`);
+    if (!res.ok) {
+      const error = await errorFrom(res, `Cannot look up ${name}@${version}`);
+      // Only the registry's own "not found" means absent: any other 404 (a wrong registry-url,
+      // a proxy page) must not make every module look new.
+      if (res.status === 404 && error.code === "NOT_FOUND") return undefined;
+      throw error;
+    }
     const body = (await res.json()) as { release?: Release };
     if (!body.release?.checksum) throw new RegistryError(res.status, `Unexpected response looking up ${name}@${version}`);
     return body.release;
@@ -92,7 +97,7 @@ export class Registry {
     for (let attempt = 1; ; attempt++) {
       try {
         const res = await fetch(url, { headers, signal: AbortSignal.timeout(this.timeout) });
-        if (res.status < 500 || attempt >= this.attempts) return res;
+        if ((res.status < 500 && res.status !== 429) || attempt >= this.attempts) return res;
         await res.body?.cancel();
       } catch (error) {
         if (attempt >= this.attempts) throw new Error(`Cannot reach the registry at ${url}: ${(error as Error).message}`, { cause: error });

@@ -85,6 +85,14 @@ describe("run", () => {
     expect((await run(options([dir!])))[0]!.status).toBe("conflict");
   });
 
+  it("treats a 404 that is not the registry's NOT_FOUND as an error", async () => {
+    registry = await fakeRegistry();
+    const [dir] = repo({ hello: moduleFiles("acme/hello") });
+    const wrong = new Registry({ url: `${registry.url}/wrong`, attempts: 1 });
+    const [result] = await run(options([dir!], { registry: wrong, dryRun: true }));
+    expect(result!.status).toBe("error");
+  });
+
   it("reports a registry error instead of assuming the version is new", async () => {
     registry = await fakeRegistry({ failReads: 401 });
     const [dir] = repo({ hello: moduleFiles("acme/hello") });

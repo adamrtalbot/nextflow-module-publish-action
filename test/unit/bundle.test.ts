@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { readFileSync, utimesSync } from "node:fs";
+import { mkdirSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { checksum, createBundle, readBundle, readModuleFiles, sameContent } from "../../src/bundle.ts";
@@ -23,6 +23,17 @@ describe("bundle", () => {
     writeFiles(dir, moduleFiles("acme/hello", { [long]: "deep", "resources/usr/bin/x.py": "print(1)" }));
     const files = await readModuleFiles(dir);
     expect(readBundle(createBundle(files))).toEqual(files);
+  });
+
+  it("extracts with the system tar", async () => {
+    const dir = tempDir();
+    const long = `${"d".repeat(60)}/${"e".repeat(60)}/file.txt`;
+    writeFiles(dir, moduleFiles("acme/hello", { [long]: "deep", "resources/usr/bin/x.py": "print(1)" }));
+    const out = tempDir();
+    writeFileSync(join(out, "b.tgz"), createBundle(await readModuleFiles(dir)));
+    mkdirSync(join(out, "x"));
+    execFileSync("tar", ["xzf", join(out, "b.tgz"), "-C", join(out, "x")]);
+    expect(sameContent(await readModuleFiles(join(out, "x")), await readModuleFiles(dir))).toBe(true);
   });
 
   it("leaves out .module-info and the vendored modules/ directory", async () => {

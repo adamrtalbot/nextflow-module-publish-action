@@ -77,8 +77,8 @@ export function filterChanged(modules: string[], files: string[]): string[] {
 }
 
 /**
- * `0.0.0-<commit>` for the last commit that touched a module directory, the version the
- * registry gives modules it imports from git. Needs full history.
+ * `0.0.0-<commit>` for the last commit that touched a module directory, so the version only
+ * changes when the module does. Needs full history.
  */
 export async function commitVersion(dir: string): Promise<string> {
   const { stdout: shallow } = await run("git", ["rev-parse", "--is-shallow-repository"]);

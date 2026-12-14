@@ -68,7 +68,7 @@ export async function fakeRegistry(options: { releases?: Record<string, Stored>;
 
     if (options.failReads !== undefined && req.method === "GET") return send(options.failReads, { type: "NOT_AUTHENTICATED", message: "nope" });
     const match = /^\/api\/v1\/modules\/([^/]+)(?:\/([^/]+))?(\/download)?$/.exec(req.url!);
-    if (!match) return send(404, { type: "NOT_FOUND", message: "No route" });
+    if (!match) return res.writeHead(404, { "content-type": "text/html" }).end("<h1>Not Found</h1>");
     const name = decodeURIComponent(match[1]!);
     const version = match[2] && decodeURIComponent(match[2]);
 

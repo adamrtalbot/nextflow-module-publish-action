@@ -35371,8 +35371,11 @@ var Registry = class {
   /** The release of `name` at `version`, or undefined when the registry has none. */
   async getRelease(name, version) {
     const res = await this.read(this.path(name, version));
-    if (res.status === 404) return void 0;
-    if (!res.ok) throw await errorFrom(res, `Cannot look up ${name}@${version}`);
+    if (!res.ok) {
+      const error2 = await errorFrom(res, `Cannot look up ${name}@${version}`);
+      if (res.status === 404 && error2.code === "NOT_FOUND") return void 0;
+      throw error2;
+    }
     const body = await res.json();
     if (!body.release?.checksum) throw new RegistryError(res.status, `Unexpected response looking up ${name}@${version}`);
     return body.release;
@@ -35412,7 +35415,7 @@ var Registry = class {
     for (let attempt = 1; ; attempt++) {
       try {
         const res = await fetch(url, { headers, signal: AbortSignal.timeout(this.timeout) });
-        if (res.status < 500 || attempt >= this.attempts) return res;
+        if (res.status < 500 && res.status !== 429 || attempt >= this.attempts) return res;
         await res.body?.cancel();
       } catch (error2) {
         if (attempt >= this.attempts) throw new Error(`Cannot reach the registry at ${url}: ${error2.message}`, { cause: error2 });

@@ -58,7 +58,7 @@ A dry run still checks the registry, so a pull request shows which modules would
 
 ### nf-core style modules
 
-nf-core `meta.yml` files have no namespace, version or license. `namespace`, `version` and `license` fill them in for the bundle only and leave the files in your repository alone. `version: commit` uses `0.0.0-<sha>` of the last commit that touched each module, the form the registry gives modules it imports from git. It needs the full history:
+nf-core `meta.yml` files have no namespace, version or license. `namespace`, `version` and `license` fill them in for the bundle only and leave the files in your repository alone. `version: commit` uses `0.0.0-<sha>` of the last commit that touched each module, so a module gets a new version only when it changes. It needs the full history:
 
 ```yaml
       - uses: actions/checkout@v7
@@ -69,7 +69,7 @@ nf-core `meta.yml` files have no namespace, version or license. `namespace`, `ve
           path: modules/nf-core
           namespace: nf-core
           version: commit
-          license: MIT
+          license: MIT License
 ```
 
 nf-core modules have no `README.md`, which the registry requires, so they fail validation until they get one.
