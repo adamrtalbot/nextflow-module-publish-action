@@ -7,7 +7,7 @@ A GitHub Action that publishes Nextflow modules to the [Nextflow module registry
 
 The action finds every module under `path`, meaning each folder with a `main.nf` and a `meta.yml`, and publishes the versions the registry doesn't have yet. If the registry rejects a module, the action shows the registry's error and carries on with the rest. The step fails at the end if any module failed.
 
-A module is a process or a workflow, as `kind` in its `meta.yml` says. A module with no `kind` is a process. A workflow module includes its dependencies by registry name (`include { BOWTIE2_ALIGN } from 'nf-core/bowtie2/align'`) and lists them under `requires.modules` in `meta.yml` as `name@version`.
+A module is a process or a workflow, as `kind` in its `meta.yml` says. A module with no `kind` is a process. A workflow module includes its dependencies by registry name (`include { BOWTIE2_ALIGN } from 'nf-core/bowtie2/align'`) and lists them under `requires.modules` in `meta.yml` as `name@version` or a version range such as `name@>=1.2.0,<2.0.0`. The registry doesn't check includes or whether the required modules exist, so a workflow with relative includes still publishes, but its paths won't resolve once someone installs it.
 
 You can rerun the action. It skips a version the registry already has with the same files. The same version with different files fails, so bump the version when you change a module.
 
@@ -124,7 +124,7 @@ Each module ends with one status:
 | `new` | Not in the registry. Published unless this is a dry run. |
 | `published` | Published by this run. |
 | `unchanged` | Already published with the same content. Nothing to do. |
-| `invalid` | `meta.yml` is missing or unreadable, or has no name or version. |
+| `invalid` | `meta.yml` is missing or unreadable, or has no name or version, or a file in the module can't be read or has a path too long to publish. |
 | `conflict` | Already published with different files, or revoked. Bump the version. |
 | `error` | The registry could not be checked. |
 | `failed` | The registry rejected the upload. The details show its error. |
