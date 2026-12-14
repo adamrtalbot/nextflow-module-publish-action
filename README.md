@@ -44,7 +44,9 @@ On pull requests the example does a dry run: it checks the registry and lists wh
 
 Set `kind: Process` or `kind: Workflow` to publish only that kind.
 
-`changed-only: true` keeps the modules with files changed since the pull request base or the previous push. A file belongs to the deepest module that contains it. Runs with no earlier commit to compare against (`workflow_dispatch`, `schedule`, `merge_group`, tag pushes, the first push of a branch) fail unless you set `since`. `since` takes a branch name or commit SHA, and counts only the changes your branch made since it split from that one.
+`changed-only: true` keeps the modules with files changed since the pull request base or the previous push. A file belongs to the deepest module that contains it. Runs with no earlier commit to compare against (`workflow_dispatch`, `schedule`, `merge_group`, tag pushes, the first push of a branch) fail unless you set `since`. `since` takes a branch name or full commit SHA, and counts only the changes your branch made since it split from that one.
+
+A push run compares with the push before it, so the next push won't pick up modules from a failed or cancelled run. Re-run a failed publish job instead of waiting for the next push, and don't set `cancel-in-progress` on publish runs.
 
 Keep the default `actions/checkout` settings. If a pull request run checks out the pull request head, set `since: ${{ github.base_ref }}`, or the action also selects modules changed only on the base branch. `github.base_ref` is empty on push runs, so they keep comparing with the previous push. Don't set `since` to the branch being pushed: a branch has no changes since itself, so nothing is selected. Under `pull_request_target` the default checkout is the base branch, so no module counts as changed.
 
