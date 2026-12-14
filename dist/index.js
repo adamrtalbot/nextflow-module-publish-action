@@ -5500,7 +5500,7 @@ var require_body = __commonJS({
         const boundary = `----formdata-undici-0${`${random(1e11)}`.padStart(11, "0")}`;
         const prefix = `--${boundary}\r
 Content-Disposition: form-data`;
-        const escape = (str) => str.replace(/\n/g, "%0A").replace(/\r/g, "%0D").replace(/"/g, "%22");
+        const escape2 = (str) => str.replace(/\n/g, "%0A").replace(/\r/g, "%0D").replace(/"/g, "%22");
         const normalizeLinefeeds = (value) => value.replace(/\r?\n|\r/g, "\r\n");
         const blobParts = [];
         const rn = new Uint8Array([13, 10]);
@@ -5508,14 +5508,14 @@ Content-Disposition: form-data`;
         let hasUnknownSizeValue = false;
         for (const [name, value] of object) {
           if (typeof value === "string") {
-            const chunk2 = textEncoder.encode(prefix + `; name="${escape(normalizeLinefeeds(name))}"\r
+            const chunk2 = textEncoder.encode(prefix + `; name="${escape2(normalizeLinefeeds(name))}"\r
 \r
 ${normalizeLinefeeds(value)}\r
 `);
             blobParts.push(chunk2);
             length += chunk2.byteLength;
           } else {
-            const chunk2 = textEncoder.encode(`${prefix}; name="${escape(normalizeLinefeeds(name))}"` + (value.name ? `; filename="${escape(value.name)}"` : "") + `\r
+            const chunk2 = textEncoder.encode(`${prefix}; name="${escape2(normalizeLinefeeds(name))}"` + (value.name ? `; filename="${escape2(value.name)}"` : "") + `\r
 Content-Type: ${value.type || "application/octet-stream"}\r
 \r
 `);
@@ -27074,7 +27074,10 @@ async function readModuleFiles(dir) {
       if (entry.name === MODULE_INFO || entry.name === ".git" || path === "modules") continue;
       if (entry.isDirectory()) await walk2(path);
       else {
-        files.set(path, await readFile(join(dir, path)));
+        const content = await readFile(join(dir, path)).catch((error2) => {
+          throw new Error(`Cannot read ${path}: ${error2 instanceof Error ? error2.message : String(error2)}`);
+        });
+        files.set(path, content);
         if ((await stat2(join(dir, path))).mode & 73) files.executable.add(path);
       }
     }
@@ -27277,9 +27280,10 @@ async function discoverModules(paths) {
   for (const raw of paths) {
     const root = normalize(raw).replace(/\/+$/, "") || ".";
     if (!(await stat3(root).catch(() => void 0))?.isDirectory()) throw new Error(`Path not found or not a directory: ${raw}`);
-    const before = found.size;
-    await walk(root, found);
-    if (found.size === before) throw new Error(`No module (main.nf and meta.yml) found under ${raw}`);
+    const own = /* @__PURE__ */ new Set();
+    await walk(root, own);
+    if (!own.size) throw new Error(`No module (main.nf and meta.yml) found under ${raw}`);
+    for (const dir of own) found.add(dir);
   }
   return [...found].sort();
 }
@@ -27297,22 +27301,28 @@ function baseCommit(since, event) {
   if (event.name === "push" && event.pushBeforeSha && !/^0+$/.test(event.pushBeforeSha)) return event.pushBeforeSha;
   throw new Error(`changed-only found no base commit for event '${event.name}'. Set \`since\` to the commit SHA or branch name to diff against.`);
 }
-async function changedFiles(base) {
+var succeeds = (args) => run("git", args).then(
+  () => true,
+  () => false
+);
+async function changedFiles(base, fromMergeBase = false) {
   let ref = base;
-  const known = await run("git", ["cat-file", "-e", `${base}^{commit}`]).then(
-    () => true,
-    () => false
-  );
-  if (!known) {
-    await run("git", ["fetch", "--quiet", "--no-tags", "--depth=1", "origin", base]).catch((error2) => {
+  const fetch2 = async (...args) => {
+    await run("git", ["fetch", "--quiet", "--no-tags", ...args, "origin", base]).catch((error2) => {
       throw new Error(`Cannot fetch base commit ${base}: ${message(error2)}`);
     });
     ref = "FETCH_HEAD";
+  };
+  if (!await succeeds(["cat-file", "-e", `${base}^{commit}`])) await fetch2("--depth=1");
+  if (fromMergeBase && !await succeeds(["merge-base", ref, "HEAD"])) {
+    const { stdout: shallow } = await run("git", ["rev-parse", "--is-shallow-repository"]);
+    if (shallow.trim() === "true") await fetch2("--unshallow");
+    if (!await succeeds(["merge-base", ref, "HEAD"])) throw new Error(`No common history between ${base} and HEAD`);
   }
   const [{ stdout: top }, { stdout }] = await Promise.all([
     run("git", ["rev-parse", "--show-toplevel"]),
-    // -z prints paths raw: without it git quotes non-ASCII ones
-    run("git", ["diff", "-z", "--name-only", ref, "HEAD"], { maxBuffer: 64 * 1024 * 1024 })
+    // -z prints paths raw: without it git quotes non-ASCII ones; A...B diffs from their merge base
+    run("git", ["diff", "-z", "--name-only", fromMergeBase ? `${ref}...HEAD` : `${ref}..HEAD`], { maxBuffer: 64 * 1024 * 1024 })
   ]);
   return stdout.split("\0").filter(Boolean).map((file) => resolve(top.trim(), file));
 }
@@ -27345,7 +27355,7 @@ async function stageModule(path, defaults) {
     changed = true;
   }
   for (const key of ["version", "license"]) {
-    if (defaults[key] && !doc.has(key)) {
+    if (defaults[key] && !scalarText(doc, key)) {
       doc.set(key, defaults[key]);
       changed = true;
     }
@@ -27486,12 +27496,13 @@ async function main() {
   if (token) setSecret(token);
   if (!dryRun && !token) throw new Error("No registry token. Set `token`, or keep `dry-run: true`.");
   const event = readEvent();
-  const base = changedOnly ? baseCommit(getInput("since"), {
+  const since = getInput("since");
+  const base = changedOnly ? baseCommit(since, {
     name: process.env.GITHUB_EVENT_NAME ?? "",
     prBaseSha: event.pull_request?.base?.sha,
     pushBeforeSha: event.before
   }) : void 0;
-  const [found, files] = await Promise.all([discoverModules(paths.length ? paths : ["."]), base ? changedFiles(base) : void 0]);
+  const [found, files] = await Promise.all([discoverModules(paths.length ? paths : ["."]), base ? changedFiles(base, Boolean(since)) : void 0]);
   const modules = files ? filterChanged(found, files) : found;
   if (base) info(`${modules.length} module(s) changed since ${base.slice(0, 7)}`);
   setOutput("modules", modules);
@@ -27524,7 +27535,7 @@ async function report(results, dryRun) {
   setOutput("results", results.map(({ path, name, version, status, checksum: checksum2 }) => ({ path, name, version, status, checksum: checksum2 })));
   setOutput("published", results.filter((r) => r.status === "published").map((r) => `${r.name}@${r.version}`));
   const counts = Object.entries(Object.groupBy(results, (r) => r.status)).map(([status, rs]) => `${rs.length} ${status}`);
-  const rows = results.filter((r) => r.status !== "unchanged").map((r) => [r.name || "-", r.version || "-", `\`${r.path}\``, r.status, r.messages.join("<br>")]);
+  const rows = results.filter((r) => r.status !== "unchanged").map((r) => [escape(r.name) || "-", escape(r.version) || "-", `\`${escape(r.path)}\``, r.status, r.messages.map(escape).join("<br>")]);
   summary.addHeading(`Nextflow modules${dryRun ? " (dry run)" : ""}`, 3).addRaw(counts.join(", ") || "No modules selected", true);
   if (rows.length) {
     summary.addTable([
@@ -27539,6 +27550,9 @@ async function report(results, dryRun) {
     ]);
   }
   if (process.env.GITHUB_STEP_SUMMARY) await summary.write();
+}
+function escape(text) {
+  return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }
 function readEvent() {
   const path = process.env.GITHUB_EVENT_PATH;

@@ -22,7 +22,7 @@ inputs:
     required: false
     default: "false"
   since:
-    description: Commit SHA or branch name to diff against when changed-only is true. Defaults to the PR base or the previous push.
+    description: Commit SHA or branch name to diff against when changed-only is true, from the point HEAD branched off it (a shallow clone fetches full history to find it). Defaults to the PR base or the previous push.
     required: false
     default: ""
   namespace:

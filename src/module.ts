@@ -37,7 +37,8 @@ export async function stageModule(path: string, defaults: Defaults): Promise<Sta
     changed = true;
   }
   for (const key of ["version", "license"] as const) {
-    if (defaults[key] && !doc.has(key)) {
+    // a key with no value (`version:`) counts as missing
+    if (defaults[key] && !scalarText(doc, key)) {
       doc.set(key, defaults[key]);
       changed = true;
     }

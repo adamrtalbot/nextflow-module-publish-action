@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { chmodSync, mkdirSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, readFileSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { checksum, createBundle, readBundle, readModuleFiles, sameContent } from "../../src/bundle.ts";
@@ -46,6 +46,13 @@ describe("bundle", () => {
     const dir = tempDir();
     writeFiles(dir, moduleFiles("acme/hello", { ".git/HEAD": "x", "sub/.git": "x", ".github/ci.yml": "x" }));
     expect([...(await readModuleFiles(dir)).keys()].sort()).toEqual([".github/ci.yml", "README.md", "main.nf", "meta.yml"]);
+  });
+
+  it("names the file when a symlinked directory cannot be read", async () => {
+    const dir = tempDir();
+    writeFiles(dir, moduleFiles("acme/hello", { "real/x.txt": "x" }));
+    symlinkSync("real", join(dir, "link"));
+    await expect(readModuleFiles(dir)).rejects.toThrow("Cannot read link: EISDIR");
   });
 
   it("keeps the executable bit of files executable on disk", async () => {

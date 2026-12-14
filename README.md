@@ -40,7 +40,7 @@ A dry run checks the registry without uploading, so a pull request shows which m
 
 ### Only changed modules
 
-`changed-only: true` keeps the modules with files changed since the pull request base or the previous push. A file belongs to the deepest module containing it. Events with no base commit (`workflow_dispatch`, `schedule`, tag pushes, the first push of a branch) fail the step unless `since` is set.
+`changed-only: true` keeps the modules with files changed since the pull request base or the previous push. A file belongs to the deepest module containing it. Events with no base commit (`workflow_dispatch`, `schedule`, `merge_group`, tag pushes, the first push of a branch) fail the step unless `since` is set. With `since`, the action diffs from the point where HEAD branched off `since`, so changes made only on `since` don't count. In a shallow clone it fetches the full history to find that point. Under `pull_request_target`, `actions/checkout` checks out the base branch by default, so no module counts as changed.
 
 ```yaml
       - uses: actions/checkout@v7
@@ -57,7 +57,7 @@ A dry run checks the registry without uploading, so a pull request shows which m
 nf-core `meta.yml` files have no namespace, version or license, and nf-core modules have no README. These inputs fill the gaps in the bundle and leave the files in your repository alone:
 
 - `namespace: nf-core` names each module after its path below the `nf-core` folder, as the registry does: `modules/nf-core/bwa/mem` becomes `nf-core/bwa/mem`.
-- `version: 0.0.0-<short sha>` gives every changed module the commit being built, as the registry does when it imports nf-core modules. The registry uses the 7-character SHA, so shorten `github.sha` in an earlier step. Pair it with `changed-only`, or every module gets a new version on every run.
+- `version: 0.0.0-<short sha>` gives every changed module the commit being built. The registry's nf-core importer uses the same format with the 7-character SHA, so shorten `github.sha` in an earlier step. The importer stamps the repository HEAD at each sync, so its version for a module can differ from yours. Pair it with `changed-only`, or every module gets a new version on every run.
 - `generate-readme: true` writes a README.md from `meta.yml`. Without one, the registry shows the `meta.yml` description.
 
 ```yaml
@@ -105,7 +105,7 @@ The registry imports nf-core subworkflows and converts them to this format on it
 | `token` | | Registry access token. Required when `dry-run` is false. |
 | `dry-run` | `true` | Check the registry without uploading. Set to `false` to publish. |
 | `changed-only` | `false` | Only select modules changed since the base commit. Fails if there is none and `since` is unset. |
-| `since` | | Commit SHA or branch name to diff against. Defaults to the pull request base or the previous push. |
+| `since` | | Commit SHA or branch name to diff against, from the point HEAD branched off it. Defaults to the pull request base or the previous push. |
 | `namespace` | | Namespace for module names that have none. |
 | `version` | | Version for modules with none, e.g. `0.0.0-` and a short commit SHA. |
 | `license` | | License for modules with none. |

@@ -165,6 +165,14 @@ describe("run", () => {
     expect(readFileSync(join(dir!, "meta.yml"), "utf8")).toBe("name: fastqc\ndescription: QC\n");
   });
 
+  it("fills a version or license key that has no value", async () => {
+    registry = await fakeRegistry();
+    const [dir] = repo({ hello: { "main.nf": "x", "meta.yml": "name: acme/hello\nversion:\nlicense: ''\n" } });
+    const [result] = await run(options([dir!], { defaults: { version: "0.1.0", license: "MIT" } }));
+    expect(result).toMatchObject({ version: "0.1.0", status: "published" });
+    expect(readBundle(Buffer.from(posts()[0]!.body!.bundle, "base64")).get("meta.yml")!.toString()).toMatch(/^license: '?MIT'?$/m);
+  });
+
   it("keeps unquoted numeric versions as written", async () => {
     registry = await fakeRegistry();
     const versions = ["1.10", "1.0", "2"];

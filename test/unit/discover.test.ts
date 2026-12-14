@@ -15,6 +15,13 @@ describe("discoverModules", () => {
     expect(found.map((d) => d.slice(root.length + 1))).toEqual(["modules/a", "modules/tool", "modules/tool/sub"]);
   });
 
+  it("accepts a path nested in an earlier one, listing each module once", async () => {
+    const root = tempDir();
+    for (const m of ["a", "a/sub"]) writeFiles(`${root}/${m}`, moduleFiles(`acme/${m}`));
+    const found = await discoverModules([`${root}/a`, `${root}/a/sub`]);
+    expect(found.map((d) => d.slice(root.length + 1))).toEqual(["a", "a/sub"]);
+  });
+
   it("fails on a missing path or a path with no module", async () => {
     await expect(discoverModules(["/does/not/exist"])).rejects.toThrow("Path not found");
     await expect(discoverModules([tempDir()])).rejects.toThrow("No module");
@@ -88,6 +95,50 @@ describe("changedFiles", () => {
     process.chdir(clone);
     try {
       expect(filterChanged(["modules/a", "modules/b"], await changedFiles("main"))).toEqual(["modules/b"]);
+    } finally {
+      process.chdir(cwd);
+    }
+  });
+
+  it("ignores changes made only on a since branch that moved on, in a shallow clone", async () => {
+    const origin = realpathSync(tempDir());
+    const git = (cwd: string, ...args: string[]) =>
+      execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args], { cwd, stdio: "pipe" });
+    writeFiles(join(origin, "modules/x"), moduleFiles("acme/x"));
+    writeFiles(join(origin, "modules/y"), moduleFiles("acme/y"));
+    git(origin, "init", "-q", "-b", "main");
+    git(origin, "add", "-A");
+    git(origin, "commit", "-qm", "one");
+    git(origin, "checkout", "-qb", "feat");
+    writeFiles(join(origin, "modules/y"), { "main.nf": "changed on feat" });
+    git(origin, "commit", "-qam", "feat");
+    git(origin, "checkout", "-q", "main");
+    writeFiles(join(origin, "modules/x"), { "main.nf": "changed on main" });
+    git(origin, "commit", "-qam", "main");
+    const clone = realpathSync(tempDir());
+    git(clone, "clone", "-q", "--depth=1", "--single-branch", "--branch", "feat", `file://${origin}`, ".");
+    const cwd = process.cwd();
+    process.chdir(clone);
+    try {
+      expect(filterChanged(["modules/x", "modules/y"], await changedFiles("main", true))).toEqual(["modules/y"]);
+    } finally {
+      process.chdir(cwd);
+    }
+  });
+
+  it("fails when a since ref shares no history with HEAD", async () => {
+    const root = realpathSync(tempDir());
+    const git = (...args: string[]) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args], { cwd: root, stdio: "pipe" });
+    writeFiles(join(root, "modules/x"), moduleFiles("acme/x"));
+    git("init", "-q", "-b", "main");
+    git("add", "-A");
+    git("commit", "-qm", "one");
+    git("checkout", "-q", "--orphan", "other");
+    git("commit", "-qm", "unrelated");
+    const cwd = process.cwd();
+    process.chdir(root);
+    try {
+      await expect(changedFiles("main", true)).rejects.toThrow("No common history");
     } finally {
       process.chdir(cwd);
     }

@@ -13,14 +13,15 @@ async function main(): Promise<void> {
   if (!dryRun && !token) throw new Error("No registry token. Set `token`, or keep `dry-run: true`.");
 
   const event = readEvent();
+  const since = core.getInput("since");
   const base = changedOnly
-    ? baseCommit(core.getInput("since"), {
+    ? baseCommit(since, {
         name: process.env.GITHUB_EVENT_NAME ?? "",
         prBaseSha: event.pull_request?.base?.sha,
         pushBeforeSha: event.before,
       })
     : undefined;
-  const [found, files] = await Promise.all([discoverModules(paths.length ? paths : ["."]), base ? changedFiles(base) : undefined]);
+  const [found, files] = await Promise.all([discoverModules(paths.length ? paths : ["."]), base ? changedFiles(base, Boolean(since)) : undefined]);
   const modules = files ? filterChanged(found, files) : found;
   if (base) core.info(`${modules.length} module(s) changed since ${base.slice(0, 7)}`);
   core.setOutput("modules", modules);
@@ -59,7 +60,8 @@ async function report(results: Result[], dryRun: boolean): Promise<void> {
   const counts = Object.entries(Object.groupBy(results, (r) => r.status)).map(([status, rs]) => `${rs!.length} ${status}`);
   const rows = results
     .filter((r) => r.status !== "unchanged")
-    .map((r) => [r.name || "-", r.version || "-", `\`${r.path}\``, r.status, r.messages.join("<br>")]);
+    // summary cells are raw HTML, and a registry error can be an HTML error page
+    .map((r) => [escape(r.name) || "-", escape(r.version) || "-", `\`${escape(r.path)}\``, r.status, r.messages.map(escape).join("<br>")]);
   core.summary.addHeading(`Nextflow modules${dryRun ? " (dry run)" : ""}`, 3).addRaw(counts.join(", ") || "No modules selected", true);
   if (rows.length) {
     core.summary.addTable([
@@ -74,6 +76,10 @@ async function report(results: Result[], dryRun: boolean): Promise<void> {
     ]);
   }
   if (process.env.GITHUB_STEP_SUMMARY) await core.summary.write();
+}
+
+function escape(text: string): string {
+  return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }
 
 function readEvent(): { before?: string; pull_request?: { base?: { sha?: string } } } {

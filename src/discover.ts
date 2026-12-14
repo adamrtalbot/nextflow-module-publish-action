@@ -16,9 +16,11 @@ export async function discoverModules(paths: string[]): Promise<string[]> {
   for (const raw of paths) {
     const root = normalize(raw).replace(/\/+$/, "") || ".";
     if (!(await stat(root).catch(() => undefined))?.isDirectory()) throw new Error(`Path not found or not a directory: ${raw}`);
-    const before = found.size;
-    await walk(root, found);
-    if (found.size === before) throw new Error(`No module (main.nf and meta.yml) found under ${raw}`);
+    // count each root on its own, so a path nested in an earlier one is not reported empty
+    const own = new Set<string>();
+    await walk(root, own);
+    if (!own.size) throw new Error(`No module (main.nf and meta.yml) found under ${raw}`);
+    for (const dir of own) found.add(dir);
   }
   return [...found].sort();
 }
@@ -51,25 +53,39 @@ export function baseCommit(since: string, event: GitEvent): string {
   throw new Error(`changed-only found no base commit for event '${event.name}'. Set \`since\` to the commit SHA or branch name to diff against.`);
 }
 
-/** Absolute paths of the files changed between `base` and HEAD. */
-export async function changedFiles(base: string): Promise<string[]> {
-  let ref = base;
-  const known = await run("git", ["cat-file", "-e", `${base}^{commit}`]).then(
+const succeeds = (args: string[]) =>
+  run("git", args).then(
     () => true,
     () => false,
   );
-  if (!known) {
-    await run("git", ["fetch", "--quiet", "--no-tags", "--depth=1", "origin", base]).catch((error: unknown) => {
+
+/**
+ * Absolute paths of the files changed between `base` and HEAD. With `fromMergeBase` (a
+ * `since` ref, which may have moved on since HEAD branched off it) the diff starts at their
+ * merge base, so changes made only on `base` are not selected. A shallow clone is unshallowed
+ * to find it. The PR base and the previous push need no merge base: HEAD descends from them.
+ */
+export async function changedFiles(base: string, fromMergeBase = false): Promise<string[]> {
+  let ref = base;
+  const fetch = async (...args: string[]) => {
+    await run("git", ["fetch", "--quiet", "--no-tags", ...args, "origin", base]).catch((error: unknown) => {
       throw new Error(`Cannot fetch base commit ${base}: ${message(error)}`);
     });
     // fetching a branch by name creates no local ref, so diff against what was fetched
     ref = "FETCH_HEAD";
+  };
+  if (!(await succeeds(["cat-file", "-e", `${base}^{commit}`]))) await fetch("--depth=1");
+  if (fromMergeBase && !(await succeeds(["merge-base", ref, "HEAD"]))) {
+    const { stdout: shallow } = await run("git", ["rev-parse", "--is-shallow-repository"]);
+    if (shallow.trim() === "true") await fetch("--unshallow");
+    // without a merge base a two-dot diff would select modules changed only on `base`: fail instead
+    if (!(await succeeds(["merge-base", ref, "HEAD"]))) throw new Error(`No common history between ${base} and HEAD`);
   }
   // git prints paths relative to the repository root, which need not be the working directory
   const [{ stdout: top }, { stdout }] = await Promise.all([
     run("git", ["rev-parse", "--show-toplevel"]),
-    // -z prints paths raw: without it git quotes non-ASCII ones
-    run("git", ["diff", "-z", "--name-only", ref, "HEAD"], { maxBuffer: 64 * 1024 * 1024 }),
+    // -z prints paths raw: without it git quotes non-ASCII ones; A...B diffs from their merge base
+    run("git", ["diff", "-z", "--name-only", fromMergeBase ? `${ref}...HEAD` : `${ref}..HEAD`], { maxBuffer: 64 * 1024 * 1024 }),
   ]);
   return stdout
     .split("\0")

@@ -28,7 +28,11 @@ export async function readModuleFiles(dir: string): Promise<Files> {
       if (entry.name === MODULE_INFO || entry.name === ".git" || path === "modules") continue;
       if (entry.isDirectory()) await walk(path);
       else {
-        files.set(path, await readFile(join(dir, path)));
+        // a symlink to a directory lands here too, and fails with an EISDIR that names no file
+        const content = await readFile(join(dir, path)).catch((error: unknown) => {
+          throw new Error(`Cannot read ${path}: ${error instanceof Error ? error.message : String(error)}`);
+        });
+        files.set(path, content);
         if ((await stat(join(dir, path))).mode & 0o111) files.executable.add(path);
       }
     }
