@@ -135,6 +135,20 @@ describe("run", () => {
     expect(bundle.get("meta.yml")!.toString()).toBe(meta);
   });
 
+  it("fills a missing kind from the kind input, and keeps one meta.yml sets", async () => {
+    registry = await fakeRegistry();
+    const main = "workflow GREET {\n}\n";
+    const dirs = repo({
+      greet: { "main.nf": main, "meta.yml": "name: acme/greet\nversion: 1.0.0\n" },
+      hello: { "main.nf": "process HELLO {}\n", "meta.yml": "name: acme/hello\nversion: 1.0.0\nkind: Process\n" },
+    });
+    const results = await run(options(dirs, { defaults: { kind: "Workflow" } }));
+    expect(results.map((r) => r.status)).toEqual(["published", "published"]);
+    const metas = posts().map((p) => readBundle(Buffer.from(p.body!.bundle, "base64")).get("meta.yml")!.toString());
+    expect(metas).toContain("name: acme/greet\nversion: 1.0.0\nkind: Workflow\n");
+    expect(metas).toContain("name: acme/hello\nversion: 1.0.0\nkind: Process\n");
+  });
+
   it("reports the registry's error for a subworkflow without kind: Workflow", async () => {
     registry = await fakeRegistry();
     const main = "include { HELLO } from '../../modules/hello/main'\n\nworkflow GREET {\n  HELLO()\n}\n";

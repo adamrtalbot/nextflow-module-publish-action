@@ -89,7 +89,7 @@ jobs:
 
 The registry stores subworkflows as modules too. The action publishes them as written, so `meta.yml` and `main.nf` need the registry's format:
 
-- `kind: Workflow` in `meta.yml`. Without it the registry treats the module as a process and rejects a `main.nf` with no `process` block.
+- `kind: Workflow` in `meta.yml`, or the `kind: Workflow` input for modules that have none. Without it the registry treats the module as a process and rejects a `main.nf` with no `process` block.
 - `include` statements that use registry names (`from 'nf-core/bowtie2/align'`) instead of relative paths.
 - `requires.modules` in `meta.yml`, listing each included module as `name@version`.
 
@@ -109,6 +109,7 @@ The registry imports nf-core subworkflows and converts them to this format on it
 | `namespace` | | Namespace for module names that have none. |
 | `version` | | Version for modules with none, e.g. `0.0.0-` and a short commit SHA. |
 | `license` | | License for modules with none. |
+| `kind` | | Kind for modules with none: `Process` or `Workflow`. The registry treats a module with no kind as a `Process`. |
 | `generate-readme` | `false` | Generate a README.md from `meta.yml` for modules that have none. |
 | `registry-url` | `https://registry.nextflow.io/api` | Registry API URL. |
 

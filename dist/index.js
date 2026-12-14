@@ -27354,7 +27354,7 @@ async function stageModule(path, defaults) {
     doc.set("name", `${defaults.namespace}/${pathName(path, defaults.namespace) ?? name}`);
     changed = true;
   }
-  for (const key of ["version", "license"]) {
+  for (const key of ["version", "license", "kind"]) {
     if (defaults[key] && !scalarText(doc, key)) {
       doc.set(key, defaults[key]);
       changed = true;
@@ -27514,6 +27514,7 @@ async function main() {
       namespace: getInput("namespace"),
       version: getInput("version"),
       license: getInput("license"),
+      kind: getInput("kind"),
       generateReadme: getBooleanInput("generate-readme")
     },
     dryRun,

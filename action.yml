@@ -37,6 +37,10 @@ inputs:
     description: License for modules whose meta.yml has none.
     required: false
     default: ""
+  kind:
+    description: Kind for modules whose meta.yml has none, `Process` or `Workflow`. The registry treats a module without a kind as a `Process`.
+    required: false
+    default: ""
   generate-readme:
     description: Generate a README.md from meta.yml for modules that have none (bundle only, the repository is not changed).
     required: false
