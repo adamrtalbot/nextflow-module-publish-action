@@ -1,7 +1,8 @@
 import { execFile } from "node:child_process";
 import { readdir, stat } from "node:fs/promises";
-import { dirname, join, normalize } from "node:path";
+import { dirname, join, normalize, resolve } from "node:path";
 import { promisify } from "node:util";
+import { message } from "./registry.ts";
 
 const run = promisify(execFile);
 const SKIP_DIRS = new Set(["node_modules", "tests"]);
@@ -47,26 +48,35 @@ export function baseCommit(since: string, event: GitEvent): string | undefined {
   return undefined;
 }
 
+/** Absolute paths of the files changed between `base` and HEAD. */
 export async function changedFiles(base: string): Promise<string[]> {
   const known = await run("git", ["cat-file", "-e", `${base}^{commit}`]).then(
     () => true,
     () => false,
   );
   if (!known) {
-    await run("git", ["fetch", "--quiet", "--no-tags", "--depth=1", "origin", base]).catch((error: Error) => {
-      throw new Error(`Cannot fetch base commit ${base}: ${error.message}`);
+    await run("git", ["fetch", "--quiet", "--no-tags", "--depth=1", "origin", base]).catch((error: unknown) => {
+      throw new Error(`Cannot fetch base commit ${base}: ${message(error)}`);
     });
   }
-  const { stdout } = await run("git", ["diff", "--name-only", base, "HEAD"], { maxBuffer: 64 * 1024 * 1024 });
-  return stdout.split("\n").filter(Boolean);
+  // git prints paths relative to the repository root, which need not be the working directory
+  const [{ stdout: top }, { stdout }] = await Promise.all([
+    run("git", ["rev-parse", "--show-toplevel"]),
+    run("git", ["diff", "--name-only", base, "HEAD"], { maxBuffer: 64 * 1024 * 1024 }),
+  ]);
+  return stdout
+    .split("\n")
+    .filter(Boolean)
+    .map((file) => resolve(top.trim(), file));
 }
 
 /**
- * Modules that own at least one changed file. A file belongs to the deepest module that
- * contains it, so a change in samtools/sort does not also select a parent samtools module.
+ * Modules that own at least one of the changed files (absolute paths). A file belongs to the
+ * deepest module that contains it, so a change in samtools/sort does not also select a
+ * parent samtools module. Module paths may be relative to the working directory or absolute.
  */
 export function filterChanged(modules: string[], files: string[]): string[] {
-  const known = new Set(modules);
+  const known = new Set(modules.map((dir) => resolve(dir)));
   const hit = new Set<string>();
   for (const file of files) {
     // walk up from the file: the first module directory reached is the deepest owner
@@ -77,5 +87,5 @@ export function filterChanged(modules: string[], files: string[]): string[] {
       }
     }
   }
-  return modules.filter((dir) => hit.has(dir));
+  return modules.filter((dir) => hit.has(resolve(dir)));
 }

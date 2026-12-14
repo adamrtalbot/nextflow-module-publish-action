@@ -9,6 +9,11 @@ const TIMEOUT = 30_000;
 
 const DEFAULT_REGISTRY_URL = "https://registry.nextflow.io/api";
 
+/** The message of anything thrown. */
+export function message(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
 /** A registry response other than the one expected, with the registry's own message. */
 export class RegistryError extends Error {
   readonly status: number;
@@ -78,7 +83,7 @@ export class Registry {
     });
     if (res.status !== 201 && res.status !== 200) throw await errorFrom(res, `Cannot publish ${name}@${version}`);
     const body = (await res.json()) as { release?: Release };
-    if (!body.release) throw new RegistryError(res.status, `Unexpected response publishing ${name}@${version}`);
+    if (!body.release?.checksum) throw new RegistryError(res.status, `Unexpected response publishing ${name}@${version}`);
     return body.release;
   }
 
@@ -98,7 +103,7 @@ export class Registry {
         if ((res.status < 500 && res.status !== 429) || attempt >= this.attempts) return res;
         await res.body?.cancel();
       } catch (error) {
-        if (attempt >= this.attempts) throw new Error(`Cannot reach the registry at ${url}: ${(error as Error).message}`, { cause: error });
+        if (attempt >= this.attempts) throw new Error(`Cannot reach the registry at ${url}: ${message(error)}`, { cause: error });
       }
       await sleep(500 * 2 ** (attempt - 1));
     }

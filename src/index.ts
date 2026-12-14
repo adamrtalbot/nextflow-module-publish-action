@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import * as core from "@actions/core";
 import { baseCommit, changedFiles, discoverModules, filterChanged } from "./discover.ts";
-import { Registry } from "./registry.ts";
+import { message, Registry } from "./registry.ts";
 import { isFailure, type Result, run } from "./run.ts";
 
 async function main(): Promise<void> {
@@ -82,4 +82,4 @@ function readEvent(): { before?: string; pull_request?: { base?: { sha?: string 
   return path ? JSON.parse(readFileSync(path, "utf8")) : {};
 }
 
-main().catch((error: Error) => core.setFailed(error.message));
+main().catch((error: unknown) => core.setFailed(message(error)));

@@ -1,6 +1,6 @@
 import { checksum, createBundle, readBundle, sameContent } from "./bundle.ts";
 import { type Defaults, type StagedModule, stageModule } from "./module.ts";
-import { type Registry, RegistryError, type Release } from "./registry.ts";
+import { message, type Registry, RegistryError, type Release } from "./registry.ts";
 
 /**
  * - `new`: not in the registry; published unless this is a dry run
@@ -48,7 +48,7 @@ export async function run(options: RunOptions): Promise<Result[]> {
     try {
       staged = await stageModule(path, options.defaults);
     } catch (error) {
-      result.messages.push((error as Error).message);
+      result.messages.push(message(error));
       return result;
     }
     const bundle = createBundle(staged.files);
@@ -76,7 +76,7 @@ async function check(registry: Registry, staged: StagedModule, result: Result): 
     result.messages.push(`${ref} is already published with different content (registry ${existing.checksum}). Bump the version in meta.yml.`);
     return "conflict";
   } catch (error) {
-    result.messages.push((error as Error).message);
+    result.messages.push(message(error));
     return "error";
   }
 }
@@ -94,7 +94,7 @@ async function publish(registry: Registry, staged: StagedModule, bundle: Buffer,
       const status = await check(registry, staged, result);
       if (status !== "new") return status;
     }
-    result.messages.push((error as Error).message);
+    result.messages.push(message(error));
     return "failed";
   }
 }

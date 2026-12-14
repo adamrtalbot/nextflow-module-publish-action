@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { baseCommit, discoverModules, filterChanged } from "../../src/discover.ts";
+import { execFileSync } from "node:child_process";
+import { realpathSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { baseCommit, changedFiles, discoverModules, filterChanged } from "../../src/discover.ts";
 import { moduleFiles, tempDir, writeFiles } from "./helpers.ts";
 
 describe("discoverModules", () => {
@@ -21,8 +24,32 @@ describe("discoverModules", () => {
 describe("filterChanged", () => {
   const modules = ["modules/a", "modules/tool", "modules/tool/sub"];
   it("gives a file to the deepest module containing it", () => {
-    expect(filterChanged(modules, ["modules/tool/sub/main.nf"])).toEqual(["modules/tool/sub"]);
-    expect(filterChanged(modules, ["modules/tool/main.nf", "README.md", "modules/ab/x"])).toEqual(["modules/tool"]);
+    const abs = (...files: string[]) => files.map((f) => resolve(f));
+    expect(filterChanged(modules, abs("modules/tool/sub/main.nf"))).toEqual(["modules/tool/sub"]);
+    expect(filterChanged(modules, abs("modules/tool/main.nf", "README.md", "modules/ab/x"))).toEqual(["modules/tool"]);
+  });
+});
+
+describe("changedFiles", () => {
+  it("matches modules when the working directory is not the repository root", async () => {
+    const root = realpathSync(tempDir());
+    writeFiles(join(root, "pkg/modules/a"), moduleFiles("acme/a"));
+    writeFiles(join(root, "pkg/modules/b"), moduleFiles("acme/b"));
+    const git = (...args: string[]) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args], { cwd: root });
+    git("init", "-q");
+    git("add", "-A");
+    git("commit", "-qm", "one");
+    writeFiles(join(root, "pkg/modules/b"), { "main.nf": "changed" });
+    git("commit", "-qam", "two");
+    const cwd = process.cwd();
+    process.chdir(join(root, "pkg"));
+    try {
+      const files = await changedFiles("HEAD~1");
+      expect(filterChanged(["modules/a", "modules/b"], files)).toEqual(["modules/b"]);
+      expect(filterChanged([join(root, "pkg/modules/b")], files)).toEqual([join(root, "pkg/modules/b")]);
+    } finally {
+      process.chdir(cwd);
+    }
   });
 });
 
