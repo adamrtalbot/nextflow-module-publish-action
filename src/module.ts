@@ -1,4 +1,4 @@
-import { parseDocument } from "yaml";
+import { type Document, isScalar, parseDocument } from "yaml";
 import { type Files, readModuleFiles } from "./bundle.ts";
 
 /** Values for meta.yml fields a module leaves out. */
@@ -31,8 +31,8 @@ export async function stageModule(path: string, defaults: Defaults): Promise<Sta
   if (doc.errors.length) throw new Error(`Invalid meta.yml: ${doc.errors.map((e) => e.message).join("; ")}`);
 
   let changed = false;
-  const name = doc.get("name");
-  if (defaults.namespace && typeof name === "string" && !name.includes("/")) {
+  const name = scalarText(doc, "name");
+  if (defaults.namespace && name && !name.includes("/")) {
     doc.set("name", `${defaults.namespace}/${pathName(path, defaults.namespace) ?? name}`);
     changed = true;
   }
@@ -45,13 +45,27 @@ export async function stageModule(path: string, defaults: Defaults): Promise<Sta
   if (changed) files.set("meta.yml", Buffer.from(doc.toString()));
 
   const spec = (doc.toJS() ?? {}) as Record<string, unknown>;
-  const staged: StagedModule = { name: String(spec.name ?? ""), version: String(spec.version ?? ""), files };
+  const staged: StagedModule = { name: scalarText(doc, "name"), version: scalarText(doc, "version"), files };
   if (!staged.name || !staged.version) throw new Error("meta.yml needs a name and a version (or set the namespace and version inputs)");
   if (defaults.generateReadme && !files.has("README.md")) {
     files.set("README.md", Buffer.from(readme(spec)));
     staged.generatedReadme = true;
   }
   return staged;
+}
+
+/**
+ * A top-level field as written in meta.yml. toJS() would read an unquoted `version: 1.10`
+ * as the number 1.1, so non-string scalars use their source text. String values come first:
+ * doc.set() updates a parsed scalar's value but leaves its source as it was.
+ */
+function scalarText(doc: Document, key: string): string {
+  const node = doc.get(key, true);
+  if (isScalar(node)) {
+    if (typeof node.value === "string" || node.value == null) return node.value ?? "";
+    return node.source ?? String(node.value);
+  }
+  return typeof node === "string" ? node : "";
 }
 
 /**

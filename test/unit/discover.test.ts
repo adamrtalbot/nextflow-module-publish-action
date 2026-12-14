@@ -58,7 +58,10 @@ describe("baseCommit", () => {
     expect(baseCommit("abc", { name: "push", pushBeforeSha: "def" })).toBe("abc");
     expect(baseCommit("", { name: "pull_request_target", prBaseSha: "pr" })).toBe("pr");
     expect(baseCommit("", { name: "push", pushBeforeSha: "def" })).toBe("def");
-    expect(baseCommit("", { name: "push", pushBeforeSha: "0000000" })).toBeUndefined();
-    expect(baseCommit("", { name: "workflow_dispatch" })).toBeUndefined();
+  });
+  it("fails rather than selecting every module when there is no base", () => {
+    expect(() => baseCommit("", { name: "push", pushBeforeSha: "0000000" })).toThrow("Set `since`");
+    expect(() => baseCommit("", { name: "pull_request" })).toThrow("Set `since`");
+    expect(() => baseCommit("", { name: "workflow_dispatch" })).toThrow("event 'workflow_dispatch'");
   });
 });

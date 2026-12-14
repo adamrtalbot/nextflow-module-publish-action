@@ -20,7 +20,6 @@ async function main(): Promise<void> {
         pushBeforeSha: event.before,
       })
     : undefined;
-  if (changedOnly && !base) core.info(`No base commit for event '${process.env.GITHUB_EVENT_NAME}', selecting all modules`);
   const [found, files] = await Promise.all([discoverModules(paths.length ? paths : ["."]), base ? changedFiles(base) : undefined]);
   const modules = files ? filterChanged(found, files) : found;
   if (base) core.info(`${modules.length} module(s) changed since ${base.slice(0, 7)}`);

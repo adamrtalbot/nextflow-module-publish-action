@@ -40,12 +40,15 @@ export interface GitEvent {
   pushBeforeSha?: string;
 }
 
-/** Commit to diff against: an explicit ref, the PR base, or the previous push. Undefined means no base. */
-export function baseCommit(since: string, event: GitEvent): string | undefined {
+/**
+ * Commit to diff against: an explicit ref, the PR base, or the previous push. Throws when
+ * there is none, rather than selecting every module and publishing them all.
+ */
+export function baseCommit(since: string, event: GitEvent): string {
   if (since) return since;
-  if (event.name.startsWith("pull_request")) return event.prBaseSha || undefined;
+  if (event.name.startsWith("pull_request") && event.prBaseSha) return event.prBaseSha;
   if (event.name === "push" && event.pushBeforeSha && !/^0+$/.test(event.pushBeforeSha)) return event.pushBeforeSha;
-  return undefined;
+  throw new Error(`changed-only found no base commit for event '${event.name}'. Set \`since\` to the commit or ref to diff against.`);
 }
 
 /** Absolute paths of the files changed between `base` and HEAD. */

@@ -19211,7 +19211,7 @@ var require_identity = __commonJS({
     var isDocument = (node) => !!node && typeof node === "object" && node[NODE_TYPE] === DOC;
     var isMap = (node) => !!node && typeof node === "object" && node[NODE_TYPE] === MAP;
     var isPair = (node) => !!node && typeof node === "object" && node[NODE_TYPE] === PAIR;
-    var isScalar = (node) => !!node && typeof node === "object" && node[NODE_TYPE] === SCALAR;
+    var isScalar2 = (node) => !!node && typeof node === "object" && node[NODE_TYPE] === SCALAR;
     var isSeq = (node) => !!node && typeof node === "object" && node[NODE_TYPE] === SEQ;
     function isCollection(node) {
       if (node && typeof node === "object")
@@ -19233,7 +19233,7 @@ var require_identity = __commonJS({
         }
       return false;
     }
-    var hasAnchor = (node) => (isScalar(node) || isCollection(node)) && !!node.anchor;
+    var hasAnchor = (node) => (isScalar2(node) || isCollection(node)) && !!node.anchor;
     exports.ALIAS = ALIAS;
     exports.DOC = DOC;
     exports.MAP = MAP;
@@ -19248,7 +19248,7 @@ var require_identity = __commonJS({
     exports.isMap = isMap;
     exports.isNode = isNode;
     exports.isPair = isPair;
-    exports.isScalar = isScalar;
+    exports.isScalar = isScalar2;
     exports.isSeq = isSeq;
   }
 });
@@ -24793,7 +24793,7 @@ var require_cst = __commonJS({
     var FLOW_END = "";
     var SCALAR = "";
     var isCollection = (token) => !!token && "items" in token;
-    var isScalar = (token) => !!token && (token.type === "scalar" || token.type === "single-quoted-scalar" || token.type === "double-quoted-scalar" || token.type === "block-scalar");
+    var isScalar2 = (token) => !!token && (token.type === "scalar" || token.type === "single-quoted-scalar" || token.type === "double-quoted-scalar" || token.type === "block-scalar");
     function prettyToken(token) {
       switch (token) {
         case BOM:
@@ -24877,7 +24877,7 @@ var require_cst = __commonJS({
     exports.FLOW_END = FLOW_END;
     exports.SCALAR = SCALAR;
     exports.isCollection = isCollection;
-    exports.isScalar = isScalar;
+    exports.isScalar = isScalar2;
     exports.prettyToken = prettyToken;
     exports.tokenType = tokenType;
   }
@@ -27287,9 +27287,9 @@ async function walk(dir, found) {
 }
 function baseCommit(since, event) {
   if (since) return since;
-  if (event.name.startsWith("pull_request")) return event.prBaseSha || void 0;
+  if (event.name.startsWith("pull_request") && event.prBaseSha) return event.prBaseSha;
   if (event.name === "push" && event.pushBeforeSha && !/^0+$/.test(event.pushBeforeSha)) return event.pushBeforeSha;
-  return void 0;
+  throw new Error(`changed-only found no base commit for event '${event.name}'. Set \`since\` to the commit or ref to diff against.`);
 }
 async function changedFiles(base) {
   const known = await run("git", ["cat-file", "-e", `${base}^{commit}`]).then(
@@ -27330,8 +27330,8 @@ async function stageModule(path, defaults) {
   const doc = (0, import_yaml2.parseDocument)(meta.toString("utf8"));
   if (doc.errors.length) throw new Error(`Invalid meta.yml: ${doc.errors.map((e) => e.message).join("; ")}`);
   let changed = false;
-  const name = doc.get("name");
-  if (defaults.namespace && typeof name === "string" && !name.includes("/")) {
+  const name = scalarText(doc, "name");
+  if (defaults.namespace && name && !name.includes("/")) {
     doc.set("name", `${defaults.namespace}/${pathName(path, defaults.namespace) ?? name}`);
     changed = true;
   }
@@ -27343,13 +27343,21 @@ async function stageModule(path, defaults) {
   }
   if (changed) files.set("meta.yml", Buffer.from(doc.toString()));
   const spec = doc.toJS() ?? {};
-  const staged = { name: String(spec.name ?? ""), version: String(spec.version ?? ""), files };
+  const staged = { name: scalarText(doc, "name"), version: scalarText(doc, "version"), files };
   if (!staged.name || !staged.version) throw new Error("meta.yml needs a name and a version (or set the namespace and version inputs)");
   if (defaults.generateReadme && !files.has("README.md")) {
     files.set("README.md", Buffer.from(readme(spec)));
     staged.generatedReadme = true;
   }
   return staged;
+}
+function scalarText(doc, key) {
+  const node = doc.get(key, true);
+  if ((0, import_yaml2.isScalar)(node)) {
+    if (typeof node.value === "string" || node.value == null) return node.value ?? "";
+    return node.source ?? String(node.value);
+  }
+  return typeof node === "string" ? node : "";
 }
 function pathName(path, namespace) {
   const parts = path.split(/[\\/]/);
@@ -27472,7 +27480,6 @@ async function main() {
     prBaseSha: event.pull_request?.base?.sha,
     pushBeforeSha: event.before
   }) : void 0;
-  if (changedOnly && !base) info(`No base commit for event '${process.env.GITHUB_EVENT_NAME}', selecting all modules`);
   const [found, files] = await Promise.all([discoverModules(paths.length ? paths : ["."]), base ? changedFiles(base) : void 0]);
   const modules = files ? filterChanged(found, files) : found;
   if (base) info(`${modules.length} module(s) changed since ${base.slice(0, 7)}`);

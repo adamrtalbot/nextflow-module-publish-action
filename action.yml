@@ -18,7 +18,7 @@ inputs:
     required: false
     default: "true"
   changed-only:
-    description: Only select modules with files changed since the base commit (PR base, previous push, or `since`).
+    description: Only select modules with files changed since the base commit (PR base, previous push, or `since`). Fails when there is no base commit, e.g. on workflow_dispatch, unless `since` is set.
     required: false
     default: "false"
   since:

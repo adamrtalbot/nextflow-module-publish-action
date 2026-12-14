@@ -138,6 +138,22 @@ describe("run", () => {
     expect(readFileSync(join(dir!, "meta.yml"), "utf8")).toBe("name: fastqc\ndescription: QC\n");
   });
 
+  it("keeps unquoted numeric versions as written", async () => {
+    registry = await fakeRegistry();
+    const versions = ["1.10", "1.0", "2"];
+    const dirs = repo(Object.fromEntries(versions.map((v, i) => [`m${i}`, { "main.nf": "x", "meta.yml": `name: acme/m${i}\nversion: ${v}\n` }])));
+    const results = await run(options(dirs, { dryRun: true }));
+    expect(results.map((r) => r.version)).toEqual(versions);
+  });
+  it("writes a numeric-looking default version as a string", async () => {
+    registry = await fakeRegistry();
+    const [dir] = repo({ hello: { "main.nf": "x", "meta.yml": "name: acme/hello\n" } });
+    const [result] = await run(options([dir!], { defaults: { version: "1.10" } }));
+    expect(result).toMatchObject({ version: "1.10", status: "published" });
+    const meta = readBundle(Buffer.from(posts()[0]!.body!.bundle, "base64")).get("meta.yml")!.toString();
+    expect(meta).toBe('name: acme/hello\nversion: "1.10"\n');
+  });
+
   it("names a module after its path below the namespace folder", async () => {
     registry = await fakeRegistry();
     const [dir] = repo({ "modules/nf-core/bwa/mem": moduleFiles("bwa_mem") });

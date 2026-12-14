@@ -40,7 +40,7 @@ A dry run checks the registry without uploading, so a pull request shows which m
 
 ### Only changed modules
 
-`changed-only: true` keeps the modules with files changed since the pull request base or the previous push. A file belongs to the deepest module containing it.
+`changed-only: true` keeps the modules with files changed since the pull request base or the previous push. A file belongs to the deepest module containing it. Events with no base commit (`workflow_dispatch`, `schedule`, tag pushes, the first push of a branch) fail the step unless `since` is set.
 
 ```yaml
       - uses: actions/checkout@v7
@@ -90,7 +90,7 @@ jobs:
 | `path` | `.` | Module directories, or folders to search, one per line. |
 | `token` | | Registry access token. Required when `dry-run` is false. |
 | `dry-run` | `true` | Check the registry without uploading. Set to `false` to publish. |
-| `changed-only` | `false` | Only select modules changed since the base commit. |
+| `changed-only` | `false` | Only select modules changed since the base commit. Fails if there is none and `since` is unset. |
 | `since` | | Commit or ref to diff against. Defaults to the pull request base or the previous push. |
 | `namespace` | | Namespace for module names that have none. |
 | `version` | | Version for modules with none, e.g. `0.0.0-${{ github.sha }}`. |
