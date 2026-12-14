@@ -35149,12 +35149,11 @@ function filterChanged(modules, files) {
   }
   return modules.filter((dir) => hit.has(dir));
 }
+var shallow;
 async function commitVersion(dir) {
-  const { stdout: shallow } = await run("git", ["rev-parse", "--is-shallow-repository"]);
-  if (shallow.trim() === "true") {
-    throw new Error("version: commit needs the full git history. Check out with `fetch-depth: 0`.");
-  }
-  const { stdout } = await run("git", ["log", "-1", "--format=%H", "--", dir]);
+  shallow ??= run("git", ["rev-parse", "--is-shallow-repository"]).then(({ stdout: stdout2 }) => stdout2.trim() === "true");
+  if (await shallow) throw new Error("version: commit needs the full git history. Check out with `fetch-depth: 0`.");
+  const { stdout } = await run("git", ["log", "-1", "--first-parent", "--format=%H", "--", dir]);
   const sha = stdout.trim();
   if (!sha) throw new Error(`No commit touches ${dir}: commit it before publishing`);
   return `0.0.0-${sha.slice(0, 7)}`;
@@ -35288,11 +35287,16 @@ var REQUIRED_FILES = ["main.nf", "meta.yml", "README.md"];
 async function stageModule(path, defaults, validate) {
   const files = await readModuleFiles(path);
   const staged = { path, name: "", version: "", files, errors: [] };
-  for (const file of REQUIRED_FILES) if (!files.has(file)) staged.errors.push(`Missing required file: ${file}`);
-  const size = [...files.values()].reduce((total, data) => total + data.length, 0);
-  if (size > MAX_SIZE) staged.errors.push(`Module size exceeds 1MB limit (${(size / MAX_SIZE).toFixed(2)}MB)`);
+  const checkFiles = () => {
+    for (const file of REQUIRED_FILES) if (!files.has(file)) staged.errors.push(`Missing required file: ${file}`);
+    const size = [...files.values()].reduce((total, data) => total + data.length, 0);
+    if (size > MAX_SIZE) staged.errors.push(`Module size exceeds 1MB limit (${(size / MAX_SIZE).toFixed(2)}MB)`);
+  };
   const meta = files.get("meta.yml");
-  if (!meta) return staged;
+  if (!meta) {
+    checkFiles();
+    return staged;
+  }
   const doc = (0, import_yaml2.parseDocument)(meta.toString("utf8"));
   if (doc.errors.length) {
     staged.errors.push(...doc.errors.map((e) => `meta.yml: ${e.message}`));
@@ -35301,7 +35305,7 @@ async function stageModule(path, defaults, validate) {
   let changed = false;
   const name = doc.get("name");
   if (defaults.namespace && typeof name === "string" && !name.includes("/")) {
-    doc.set("name", `${defaults.namespace}/${name}`);
+    doc.set("name", `${defaults.namespace}/${pathName(path, defaults.namespace) ?? name}`);
     changed = true;
   }
   if (defaults.version && !doc.has("version")) {
@@ -35318,12 +35322,45 @@ async function stageModule(path, defaults, validate) {
   }
   if (changed) files.set("meta.yml", Buffer.from(doc.toString()));
   const spec = doc.toJS();
+  if (defaults.generateReadme && !files.has("README.md")) {
+    files.set("README.md", Buffer.from(readme(spec)));
+    staged.generatedReadme = true;
+  }
+  checkFiles();
   staged.name = String(spec?.name ?? "");
   staged.version = String(spec?.version ?? "");
   if (!validate(spec)) {
     for (const e of validate.errors ?? []) staged.errors.push(`meta.yml${e.instancePath.replaceAll("/", ".")}: ${e.message}`);
   }
   return staged;
+}
+function pathName(path, namespace) {
+  const parts = path.split(/[\\/]/);
+  const at = parts.lastIndexOf(namespace);
+  return at >= 0 && at < parts.length - 1 ? parts.slice(at + 1).join("/") : void 0;
+}
+function readme(spec) {
+  const meta = spec ?? {};
+  const text = (value) => typeof value === "string" ? value.trim() : "";
+  const lines = [`# ${text(meta.name) || "Module"}`, ""];
+  if (text(meta.description)) lines.push(text(meta.description), "");
+  const keywords = Array.isArray(meta.keywords) ? meta.keywords.map(text).filter(Boolean) : [];
+  if (keywords.length) lines.push(`Keywords: ${keywords.join(", ")}`, "");
+  const tools = (Array.isArray(meta.tools) ? meta.tools : []).flatMap(
+    (tool) => tool && typeof tool === "object" ? Object.entries(tool) : []
+  );
+  if (tools.length) {
+    lines.push("## Tools", "");
+    for (const [name, info2] of tools) {
+      const homepage = text(info2?.homepage);
+      const title = homepage ? `[${name}](${homepage})` : name;
+      const description = text(info2?.description).split("\n")[0];
+      lines.push(`- ${title}${description ? `: ${description}` : ""}`);
+    }
+    lines.push("");
+  }
+  if (text(meta.license)) lines.push("## License", "", text(meta.license), "");
+  return lines.join("\n");
 }
 async function loadSchema(location) {
   let text;
@@ -35466,7 +35503,7 @@ async function run2(options) {
         result.status = "conflict";
         result.messages.push(`${staged.name}@${staged.version} was revoked. Bump the version in meta.yml.`);
       } else {
-        result.status = await compare(registry, staged.name, existing, staged.files, result.checksum);
+        result.status = await compare(registry, staged, existing, result.checksum);
       }
       if (result.status === "conflict" && existing?.status !== "REVOKED") {
         result.messages.push(
@@ -35510,9 +35547,11 @@ async function run2(options) {
   }
   return results;
 }
-async function compare(registry, name, existing, files, local) {
+async function compare(registry, staged, existing, local) {
   if (existing.checksum === local) return "unchanged";
-  const remote = readBundle(await registry.download(name, existing.version, existing.checksum));
+  const remote = readBundle(await registry.download(staged.name, existing.version, existing.checksum));
+  const files = new Map(staged.files);
+  if (staged.generatedReadme && !remote.has("README.md")) files.delete("README.md");
   return sameContent(files, remote) ? "unchanged" : "conflict";
 }
 async function mapLimit(items, limit, fn) {
@@ -35560,7 +35599,8 @@ async function main() {
     defaults: {
       namespace: getInput("namespace"),
       version: getInput("version"),
-      license: getInput("license")
+      license: getInput("license"),
+      generateReadme: getBooleanInput("generate-readme")
     },
     dryRun,
     log: info

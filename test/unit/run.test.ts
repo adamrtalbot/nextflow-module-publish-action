@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { checksum, createBundle, readModuleFiles } from "../../src/bundle.ts";
+import { checksum, createBundle, readBundle, readModuleFiles } from "../../src/bundle.ts";
 import { Registry } from "../../src/registry.ts";
 import { run, type RunOptions } from "../../src/run.ts";
 import { fakeRegistry, moduleFiles, tempDir, validate, writeFiles } from "./helpers.ts";
@@ -128,6 +128,33 @@ describe("run", () => {
     const [result] = await run(options([dir!], { defaults: { namespace: "nf-core", version: "0.1.0", license: "MIT" } }));
     expect(result).toMatchObject({ name: "nf-core/fastqc", version: "0.1.0", status: "published" });
     expect(readFileSync(join(dir!, "meta.yml"), "utf8")).toBe("name: fastqc\ndescription: QC\n");
+  });
+
+  it("names a module after its path below the namespace folder", async () => {
+    registry = await fakeRegistry();
+    const [dir] = repo({ "modules/nf-core/bwa/mem": moduleFiles("bwa_mem") });
+    const [result] = await run(options([dir!], { dryRun: true, defaults: { namespace: "nf-core" } }));
+    expect(result!.name).toBe("nf-core/bwa/mem");
+  });
+
+  it("generates a README.md from meta.yml when asked", async () => {
+    registry = await fakeRegistry();
+    const meta = "name: fastqc\ndescription: QC\nkeywords: [qc]\ntools:\n  - fastqc:\n      description: |\n        FastQC.\n        More.\n      homepage: https://example.org\n";
+    const [dir] = repo({ fastqc: { "main.nf": "x", "meta.yml": meta } });
+    const defaults = { namespace: "nf-core", version: "0.1.0", license: "MIT" };
+    expect((await run(options([dir!], { defaults })))[0]!.status).toBe("invalid");
+    const [result] = await run(options([dir!], { defaults: { ...defaults, generateReadme: true } }));
+    expect(result!.status).toBe("published");
+    const readme = readBundle(Buffer.from(posts()[0]!.body!.bundle, "base64")).get("README.md")!.toString();
+    expect(readme).toBe("# nf-core/fastqc\n\nQC\n\nKeywords: qc\n\n## Tools\n\n- [fastqc](https://example.org): FastQC.\n\n## License\n\nMIT\n");
+  });
+
+  it("ignores a generated README.md when the published bundle has none", async () => {
+    const files = { "main.nf": "x", "meta.yml": "name: acme/hello\nversion: 1.0.0\ndescription: x\nlicense: MIT\n" };
+    const [dir] = repo({ hello: files });
+    const bundle = createBundle(await readModuleFiles(dir!));
+    registry = await fakeRegistry({ releases: { "acme/hello@1.0.0": { version: "1.0.0", bundle, checksum: checksum(bundle) } } });
+    expect((await run(options([dir!], { defaults: { generateReadme: true } })))[0]!.status).toBe("unchanged");
   });
 
   it("reports a publish failure and carries on", async () => {

@@ -39,6 +39,7 @@ async function main(): Promise<void> {
       namespace: core.getInput("namespace"),
       version: core.getInput("version"),
       license: core.getInput("license"),
+      generateReadme: core.getBooleanInput("generate-readme"),
     },
     dryRun,
     log: core.info,

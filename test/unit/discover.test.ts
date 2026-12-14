@@ -47,10 +47,17 @@ describe("commitVersion", () => {
     const first = git(root, "rev-parse", "HEAD").trim();
     writeFiles(`${root}/b`, { "main.nf": "changed" });
     git(root, "commit", "-qam", "two");
+    // a branch merged with a merge commit: the version is the merge, not the branch commit
+    git(root, "switch", "-qc", "feature");
+    writeFiles(`${root}/a`, { "main.nf": "feature" });
+    git(root, "commit", "-qam", "feature");
+    git(root, "switch", "-q", "-");
+    git(root, "merge", "-q", "--no-ff", "-m", "merge", "feature");
+    const merge = git(root, "rev-parse", "HEAD").trim();
     const cwd = process.cwd();
     process.chdir(root);
     try {
-      expect(await commitVersion("a")).toBe(`0.0.0-${first.slice(0, 7)}`);
+      expect(await commitVersion("a")).toBe(`0.0.0-${merge.slice(0, 7)}`);
       expect(await commitVersion("b")).not.toBe(`0.0.0-${first.slice(0, 7)}`);
     } finally {
       process.chdir(cwd);

@@ -26,17 +26,21 @@ inputs:
     required: false
     default: ""
   namespace:
-    description: Namespace to prefix to module names that have none, e.g. `nf-core` turns `fastqc` into `nf-core/fastqc`.
+    description: Namespace for module names that have none. Below a folder of that name, the name follows the path (modules/nf-core/bwa/mem gives nf-core/bwa/mem); elsewhere it is prefixed (fastqc gives nf-core/fastqc).
     required: false
     default: ""
   version:
-    description: Version for modules whose meta.yml has none. `commit` gives `0.0.0-<sha>` of the last commit touching the module (needs `fetch-depth 0`).
+    description: Version for modules whose meta.yml has none. `commit` gives `0.0.0-<sha>` of the merge commit that last changed the module (needs `fetch-depth: 0`).
     required: false
     default: ""
   license:
     description: License for modules whose meta.yml has none.
     required: false
     default: ""
+  generate-readme:
+    description: Generate a README.md from meta.yml for modules that have none (bundle only, the repository is not changed).
+    required: false
+    default: "false"
   schema:
     description: URL or local path of the JSON schema to validate meta.yml against. Defaults to the Nextflow module schema.
     required: false

@@ -1,6 +1,6 @@
 import type { ValidateFunction } from "ajv";
 import { checksum, createBundle, readBundle, sameContent } from "./bundle.ts";
-import { type Defaults, stageModule } from "./module.ts";
+import { type Defaults, type StagedModule, stageModule } from "./module.ts";
 import { Registry, type Release } from "./registry.ts";
 
 /**
@@ -69,7 +69,7 @@ export async function run(options: RunOptions): Promise<Result[]> {
         result.status = "conflict";
         result.messages.push(`${staged.name}@${staged.version} was revoked. Bump the version in meta.yml.`);
       } else {
-        result.status = await compare(registry, staged.name, existing, staged.files, result.checksum);
+        result.status = await compare(registry, staged, existing, result.checksum);
       }
       if (result.status === "conflict" && existing?.status !== "REVOKED") {
         result.messages.push(
@@ -118,10 +118,16 @@ export async function run(options: RunOptions): Promise<Result[]> {
   return results;
 }
 
-/** Same checksum, or same files when the existing bundle was built differently (e.g. by the CLI). */
-async function compare(registry: Registry, name: string, existing: Release, files: Map<string, Buffer>, local: string): Promise<Status> {
+/**
+ * Same checksum, or same files when the existing bundle was built differently (e.g. by the
+ * CLI). A generated README.md adds nothing meta.yml does not say, so it is ignored when the
+ * published bundle has none, as with modules the registry imported from git.
+ */
+async function compare(registry: Registry, staged: StagedModule, existing: Release, local: string): Promise<Status> {
   if (existing.checksum === local) return "unchanged";
-  const remote = readBundle(await registry.download(name, existing.version, existing.checksum));
+  const remote = readBundle(await registry.download(staged.name, existing.version, existing.checksum));
+  const files = new Map(staged.files);
+  if (staged.generatedReadme && !remote.has("README.md")) files.delete("README.md");
   return sameContent(files, remote) ? "unchanged" : "conflict";
 }
 

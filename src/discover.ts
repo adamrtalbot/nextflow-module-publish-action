@@ -77,15 +77,16 @@ export function filterChanged(modules: string[], files: string[]): string[] {
 }
 
 /**
- * `0.0.0-<commit>` for the last commit that touched a module directory, so the version only
- * changes when the module does. Needs full history.
+ * `0.0.0-<commit>` for the last commit on the first-parent history that touched a module
+ * directory: the merge (or squash) commit that brought the change into the branch. A module
+ * gets a new version only when a merge changes it. Needs full history.
  */
+let shallow: Promise<boolean> | undefined;
+
 export async function commitVersion(dir: string): Promise<string> {
-  const { stdout: shallow } = await run("git", ["rev-parse", "--is-shallow-repository"]);
-  if (shallow.trim() === "true") {
-    throw new Error("version: commit needs the full git history. Check out with `fetch-depth: 0`.");
-  }
-  const { stdout } = await run("git", ["log", "-1", "--format=%H", "--", dir]);
+  shallow ??= run("git", ["rev-parse", "--is-shallow-repository"]).then(({ stdout }) => stdout.trim() === "true");
+  if (await shallow) throw new Error("version: commit needs the full git history. Check out with `fetch-depth: 0`.");
+  const { stdout } = await run("git", ["log", "-1", "--first-parent", "--format=%H", "--", dir]);
   const sha = stdout.trim();
   if (!sha) throw new Error(`No commit touches ${dir}: commit it before publishing`);
   return `0.0.0-${sha.slice(0, 7)}`;
