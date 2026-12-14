@@ -56,7 +56,7 @@ export interface Call {
 }
 
 /** In-memory registry that serves the module endpoints the action uses. */
-export async function fakeRegistry(options: { releases?: Record<string, Stored>; failReads?: number } = {}) {
+export async function fakeRegistry(options: { releases?: Record<string, Stored>; failReads?: number; raceOnPublish?: Stored } = {}) {
   const releases = new Map(Object.entries(options.releases ?? {}));
   const calls: Call[] = [];
   const server = createServer(async (req, res) => {
@@ -74,6 +74,11 @@ export async function fakeRegistry(options: { releases?: Record<string, Stored>;
 
     if (req.method === "POST") {
       if (call.authorization !== "Bearer secret") return send(401, { type: "NOT_AUTHENTICATED", message: "bad token" });
+      if (options.raceOnPublish) {
+        // another run published this version between the check and this request
+        releases.set(`${name}@${call.body!.version}`, options.raceOnPublish);
+        return send(409, { type: "CONFLICT", message: `Version ${call.body!.version} already exists for module ${name}` });
+      }
       const bundle = Buffer.from(call.body!.bundle, "base64");
       const stored = { version: call.body!.version, bundle, checksum: checksum(bundle) };
       releases.set(`${name}@${stored.version}`, stored);

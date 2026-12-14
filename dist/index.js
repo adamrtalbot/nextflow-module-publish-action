@@ -35149,15 +35149,6 @@ function filterChanged(modules, files) {
   }
   return modules.filter((dir) => hit.has(dir));
 }
-var shallow;
-async function commitVersion(dir) {
-  shallow ??= run("git", ["rev-parse", "--is-shallow-repository"]).then(({ stdout: stdout2 }) => stdout2.trim() === "true");
-  if (await shallow) throw new Error("version: commit needs the full git history. Check out with `fetch-depth: 0`.");
-  const { stdout } = await run("git", ["log", "-1", "--first-parent", "--format=%H", "--", dir]);
-  const sha = stdout.trim();
-  if (!sha) throw new Error(`No commit touches ${dir}: commit it before publishing`);
-  return `0.0.0-${sha.slice(0, 7)}`;
-}
 
 // src/module.ts
 var import__ = __toESM(require__(), 1);
@@ -35309,12 +35300,8 @@ async function stageModule(path, defaults, validate) {
     changed = true;
   }
   if (defaults.version && !doc.has("version")) {
-    try {
-      doc.set("version", defaults.version === "commit" ? await commitVersion(path) : defaults.version);
-      changed = true;
-    } catch (error2) {
-      staged.errors.push(error2.message);
-    }
+    doc.set("version", defaults.version);
+    changed = true;
   }
   if (defaults.license && !doc.has("license")) {
     doc.set("license", defaults.license);
@@ -35483,6 +35470,7 @@ async function run2(options) {
   const { registry, log = () => {
   } } = options;
   const bundles = /* @__PURE__ */ new Map();
+  const stagedByPath = /* @__PURE__ */ new Map();
   const results = await mapLimit(options.modules, options.concurrency ?? 8, async (path) => {
     const staged = await stageModule(path, options.defaults, options.validate).catch((error2) => ({
       path,
@@ -35514,7 +35502,10 @@ async function run2(options) {
       result.status = "error";
       result.messages.push(error2.message);
     }
-    if (result.status === "new") bundles.set(path, bundle);
+    if (result.status === "new") {
+      bundles.set(path, bundle);
+      stagedByPath.set(path, staged);
+    }
     return result;
   });
   const seen = /* @__PURE__ */ new Map();
@@ -35541,8 +35532,14 @@ async function run2(options) {
       }
       log(`Published ${result.name}@${result.version}`);
     } catch (error2) {
-      result.status = "failed";
-      result.messages.push(error2.message);
+      const existing = error2 instanceof RegistryError && error2.status === 409 ? await registry.getRelease(result.name, result.version).catch(() => void 0) : void 0;
+      const staged = existing && stagedByPath.get(result.path);
+      if (staged && await compare(registry, staged, existing, result.checksum).catch(() => "conflict") === "unchanged") {
+        result.status = "unchanged";
+      } else {
+        result.status = "failed";
+        result.messages.push(error2.message);
+      }
     }
   }
   return results;

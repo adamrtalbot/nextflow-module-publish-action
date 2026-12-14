@@ -61,7 +61,7 @@ A dry run still checks the registry, so a pull request shows which modules would
 nf-core `meta.yml` files have no namespace, version, license or README. These inputs fill the gaps in the bundle and leave the files in your repository alone:
 
 - `namespace: nf-core` names each module after its path below the `nf-core` folder, as the registry does: `modules/nf-core/bwa/mem` becomes `nf-core/bwa/mem`.
-- `version: commit` gives `0.0.0-<sha>` of the merge commit that last changed the module, so a module gets a new version only when a merge changes it. It needs the full history; `filter: blob:none` keeps that clone small.
+- `version: 0.0.0-${{ github.sha }}` gives every changed module the commit being built, as the registry does when it imports nf-core modules. Pair it with `changed-only`, or every module gets a new version on every run.
 - `generate-readme: true` writes a README.md from `meta.yml`.
 
 ```yaml
@@ -75,15 +75,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-          filter: blob:none
       - uses: adamrtalbot/nextflow-module-publish-action@main
         with:
           path: modules/nf-core
           changed-only: true
           namespace: nf-core
-          version: commit
+          version: 0.0.0-${{ github.sha }}
           license: MIT License
           generate-readme: true
           token: ${{ secrets.NXF_REGISTRY_TOKEN }}
@@ -102,7 +99,7 @@ nf-core `input` and `output` entries do not match the registry's module schema y
 | `changed-only` | `false` | Only select modules changed since the base commit. |
 | `since` | | Commit or ref to diff against. Defaults to the pull request base or the previous push. |
 | `namespace` | | Namespace for module names that have none. |
-| `version` | | Version for modules with none. `commit` uses the merge commit that last changed the module. |
+| `version` | | Version for modules with none, e.g. `0.0.0-${{ github.sha }}`. |
 | `license` | | License for modules with none. |
 | `generate-readme` | `false` | Generate a README.md from `meta.yml` for modules that have none. |
 | `schema` | | URL or local path of the JSON schema for `meta.yml`. Defaults to the [module schema](https://github.com/nextflow-io/schemas). |

@@ -1,7 +1,7 @@
 import type { ValidateFunction } from "ajv";
 import { checksum, createBundle, readBundle, sameContent } from "./bundle.ts";
 import { type Defaults, type StagedModule, stageModule } from "./module.ts";
-import { Registry, type Release } from "./registry.ts";
+import { Registry, RegistryError, type Release } from "./registry.ts";
 
 /**
  * - `new`: not in the registry; published unless this is a dry run
@@ -47,6 +47,7 @@ export function isFailure(result: Result): boolean {
 export async function run(options: RunOptions): Promise<Result[]> {
   const { registry, log = () => {} } = options;
   const bundles = new Map<string, Buffer>();
+  const stagedByPath = new Map<string, StagedModule>();
 
   const results = await mapLimit(options.modules, options.concurrency ?? 8, async (path): Promise<Result> => {
     const staged = await stageModule(path, options.defaults, options.validate).catch((error: Error) => ({
@@ -80,7 +81,10 @@ export async function run(options: RunOptions): Promise<Result[]> {
       result.status = "error";
       result.messages.push((error as Error).message);
     }
-    if (result.status === "new") bundles.set(path, bundle);
+    if (result.status === "new") {
+      bundles.set(path, bundle);
+      stagedByPath.set(path, staged as StagedModule);
+    }
     return result;
   });
 
@@ -111,8 +115,17 @@ export async function run(options: RunOptions): Promise<Result[]> {
       }
       log(`Published ${result.name}@${result.version}`);
     } catch (error) {
-      result.status = "failed";
-      result.messages.push((error as Error).message);
+      // 409: another run published this version since the check, so compare again
+      const existing = error instanceof RegistryError && error.status === 409
+        ? await registry.getRelease(result.name, result.version).catch(() => undefined)
+        : undefined;
+      const staged = existing && stagedByPath.get(result.path);
+      if (staged && (await compare(registry, staged, existing, result.checksum!).catch(() => "conflict")) === "unchanged") {
+        result.status = "unchanged";
+      } else {
+        result.status = "failed";
+        result.messages.push((error as Error).message);
+      }
     }
   }
   return results;

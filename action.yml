@@ -30,7 +30,7 @@ inputs:
     required: false
     default: ""
   version:
-    description: Version for modules whose meta.yml has none. `commit` gives `0.0.0-<sha>` of the merge commit that last changed the module (needs `fetch-depth: 0`).
+    description: Version for modules whose meta.yml has none, e.g. `0.0.0-${{ github.sha }}`. Pair it with changed-only, or every module gets a new version on every run.
     required: false
     default: ""
   license:

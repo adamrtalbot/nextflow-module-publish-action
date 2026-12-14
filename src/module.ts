@@ -2,14 +2,13 @@ import { readFile } from "node:fs/promises";
 import { Ajv2020, type ValidateFunction } from "ajv/dist/2020.js";
 import addFormats from "ajv-formats";
 import { parseDocument } from "yaml";
-import { commitVersion } from "./discover.ts";
 import { type Files, readModuleFiles } from "./bundle.ts";
 
 export const DEFAULT_SCHEMA_URL = "https://raw.githubusercontent.com/nextflow-io/schemas/refs/heads/main/module/v1/schema.json";
 const MAX_SIZE = 1024 * 1024;
 const REQUIRED_FILES = ["main.nf", "meta.yml", "README.md"];
 
-/** Values for meta.yml fields a module leaves out. `version: commit` derives one from git. */
+/** Values for meta.yml fields a module leaves out. */
 export interface Defaults {
   namespace?: string;
   version?: string;
@@ -60,12 +59,8 @@ export async function stageModule(path: string, defaults: Defaults, validate: Va
     changed = true;
   }
   if (defaults.version && !doc.has("version")) {
-    try {
-      doc.set("version", defaults.version === "commit" ? await commitVersion(path) : defaults.version);
-      changed = true;
-    } catch (error) {
-      staged.errors.push((error as Error).message);
-    }
+    doc.set("version", defaults.version);
+    changed = true;
   }
   if (defaults.license && !doc.has("license")) {
     doc.set("license", defaults.license);

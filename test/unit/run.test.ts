@@ -157,6 +157,16 @@ describe("run", () => {
     expect((await run(options([dir!], { defaults: { generateReadme: true } })))[0]!.status).toBe("unchanged");
   });
 
+  it("re-checks content when another run publishes the same version first", async () => {
+    const [same, other] = repo({ a: moduleFiles("acme/a"), b: moduleFiles("acme/b") });
+    const bundle = createBundle(await readModuleFiles(same!));
+    registry = await fakeRegistry({ raceOnPublish: { version: "1.0.0", bundle, checksum: checksum(bundle) } });
+    const results = await run(options([same!, other!]));
+    // a: the racing release has the same content; b: it has a's content, so it differs
+    expect(results.map((r) => r.status)).toEqual(["unchanged", "failed"]);
+    expect(results[1]!.messages[0]).toContain("HTTP 409");
+  });
+
   it("reports a publish failure and carries on", async () => {
     registry = await fakeRegistry();
     const dirs = repo({ a: moduleFiles("acme/a"), b: moduleFiles("acme/b") });

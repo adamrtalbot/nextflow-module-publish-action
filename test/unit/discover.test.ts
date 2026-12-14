@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { baseCommit, commitVersion, discoverModules, filterChanged } from "../../src/discover.ts";
-import { git, moduleFiles, tempDir, writeFiles } from "./helpers.ts";
+import { baseCommit, discoverModules, filterChanged } from "../../src/discover.ts";
+import { moduleFiles, tempDir, writeFiles } from "./helpers.ts";
 
 describe("discoverModules", () => {
   it("finds nested modules and skips tests and hidden directories", async () => {
@@ -33,34 +33,5 @@ describe("baseCommit", () => {
     expect(baseCommit("", { name: "push", pushBeforeSha: "def" })).toBe("def");
     expect(baseCommit("", { name: "push", pushBeforeSha: "0000000" })).toBeUndefined();
     expect(baseCommit("", { name: "workflow_dispatch" })).toBeUndefined();
-  });
-});
-
-describe("commitVersion", () => {
-  it("uses the last commit touching the module", async () => {
-    const root = tempDir();
-    writeFiles(`${root}/a`, moduleFiles("acme/a"));
-    writeFiles(`${root}/b`, moduleFiles("acme/b"));
-    git(root, "init", "-q");
-    git(root, "add", "-A");
-    git(root, "commit", "-qm", "one");
-    const first = git(root, "rev-parse", "HEAD").trim();
-    writeFiles(`${root}/b`, { "main.nf": "changed" });
-    git(root, "commit", "-qam", "two");
-    // a branch merged with a merge commit: the version is the merge, not the branch commit
-    git(root, "switch", "-qc", "feature");
-    writeFiles(`${root}/a`, { "main.nf": "feature" });
-    git(root, "commit", "-qam", "feature");
-    git(root, "switch", "-q", "-");
-    git(root, "merge", "-q", "--no-ff", "-m", "merge", "feature");
-    const merge = git(root, "rev-parse", "HEAD").trim();
-    const cwd = process.cwd();
-    process.chdir(root);
-    try {
-      expect(await commitVersion("a")).toBe(`0.0.0-${merge.slice(0, 7)}`);
-      expect(await commitVersion("b")).not.toBe(`0.0.0-${first.slice(0, 7)}`);
-    } finally {
-      process.chdir(cwd);
-    }
   });
 });
