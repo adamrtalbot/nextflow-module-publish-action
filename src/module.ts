@@ -11,7 +11,6 @@ export interface Defaults {
 }
 
 export interface StagedModule {
-  path: string;
   name: string;
   version: string;
   files: Files;
@@ -37,18 +36,16 @@ export async function stageModule(path: string, defaults: Defaults): Promise<Sta
     doc.set("name", `${defaults.namespace}/${pathName(path, defaults.namespace) ?? name}`);
     changed = true;
   }
-  if (defaults.version && !doc.has("version")) {
-    doc.set("version", defaults.version);
-    changed = true;
-  }
-  if (defaults.license && !doc.has("license")) {
-    doc.set("license", defaults.license);
-    changed = true;
+  for (const key of ["version", "license"] as const) {
+    if (defaults[key] && !doc.has(key)) {
+      doc.set(key, defaults[key]);
+      changed = true;
+    }
   }
   if (changed) files.set("meta.yml", Buffer.from(doc.toString()));
 
   const spec = (doc.toJS() ?? {}) as Record<string, unknown>;
-  const staged: StagedModule = { path, name: String(spec.name ?? ""), version: String(spec.version ?? ""), files };
+  const staged: StagedModule = { name: String(spec.name ?? ""), version: String(spec.version ?? ""), files };
   if (!staged.name || !staged.version) throw new Error("meta.yml needs a name and a version (or set the namespace and version inputs)");
   if (defaults.generateReadme && !files.has("README.md")) {
     files.set("README.md", Buffer.from(readme(spec)));
@@ -68,7 +65,7 @@ function pathName(path: string, namespace: string): string | undefined {
 }
 
 /** A short README.md from meta.yml: title, description, keywords, tools and license. */
-export function readme(meta: Record<string, unknown>): string {
+function readme(meta: Record<string, unknown>): string {
   const text = (value: unknown) => (typeof value === "string" ? value.trim() : "");
   const lines = [`# ${text(meta.name) || "Module"}`, ""];
   if (text(meta.description)) lines.push(text(meta.description), "");

@@ -1,6 +1,6 @@
-import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
-import { createServer, type IncomingMessage } from "node:http";
+import { createServer } from "node:http";
+import { buffer } from "node:stream/consumers";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -26,10 +26,6 @@ export function moduleFiles(name: string, extra: Record<string, string> = {}): R
   };
 }
 
-export function git(cwd: string, ...args: string[]): string {
-  return execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args], { cwd, encoding: "utf8" });
-}
-
 export interface Stored {
   version: string;
   bundle: Buffer;
@@ -49,7 +45,7 @@ export async function fakeRegistry(options: { releases?: Record<string, Stored>;
   const releases = new Map(Object.entries(options.releases ?? {}));
   const calls: Call[] = [];
   const server = createServer(async (req, res) => {
-    const body = await read(req);
+    const body = await buffer(req);
     const call: Call = { method: req.method!, url: req.url!, authorization: req.headers.authorization };
     if (body.length) call.body = JSON.parse(body.toString());
     calls.push(call);
@@ -63,11 +59,8 @@ export async function fakeRegistry(options: { releases?: Record<string, Stored>;
 
     if (req.method === "POST") {
       if (call.authorization !== "Bearer secret") return send(401, { type: "NOT_AUTHENTICATED", message: "bad token" });
-      if (options.raceOnPublish) {
-        // another run published this version between the check and this request
-        releases.set(`${name}@${call.body!.version}`, options.raceOnPublish);
-        return send(409, { type: "CONFLICT", message: `Version ${call.body!.version} already exists for module ${name}` });
-      }
+      // another run published this version between the check and this request
+      if (options.raceOnPublish) releases.set(`${name}@${call.body!.version}`, options.raceOnPublish);
       const bundle = Buffer.from(call.body!.bundle, "base64");
       if (releases.has(`${name}@${call.body!.version}`)) {
         return send(409, { type: "CONFLICT", message: `Version ${call.body!.version} already exists for module ${name}` });
@@ -84,7 +77,7 @@ export async function fakeRegistry(options: { releases?: Record<string, Stored>;
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api`;
-  return { url, calls, releases, close: () => new Promise((resolve) => server.close(resolve)) };
+  return { url, calls, close: () => new Promise((resolve) => server.close(resolve)) };
 }
 
 function release(stored: Stored) {
@@ -96,10 +89,4 @@ function release(stored: Stored) {
     downloadCount: 0,
     createdAt: "2026-01-01T00:00:00Z",
   };
-}
-
-async function read(req: IncomingMessage): Promise<Buffer> {
-  const chunks: Buffer[] = [];
-  for await (const chunk of req) chunks.push(chunk as Buffer);
-  return Buffer.concat(chunks);
 }

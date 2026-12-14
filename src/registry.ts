@@ -1,10 +1,13 @@
+import { setTimeout as sleep } from "node:timers/promises";
 import type { components } from "./api/schema.d.ts";
 import { checksum } from "./bundle.ts";
 
 export type Release = components["schemas"]["ModuleRelease"];
 type PublishRequest = components["schemas"]["PublishModuleReleaseRequest"];
 
-export const DEFAULT_REGISTRY_URL = "https://registry.nextflow.io/api";
+const TIMEOUT = 30_000;
+
+const DEFAULT_REGISTRY_URL = "https://registry.nextflow.io/api";
 
 /** A registry response other than the one expected, with the registry's own message. */
 export class RegistryError extends Error {
@@ -22,8 +25,6 @@ export class RegistryError extends Error {
 export interface RegistryOptions {
   url?: string;
   token?: string;
-  /** Per-request timeout in milliseconds. */
-  timeout?: number;
   /** Attempts for reads that fail with a network error, a 429 or a 5xx. Publishing is never retried. */
   attempts?: number;
 }
@@ -32,13 +33,11 @@ export interface RegistryOptions {
 export class Registry {
   private readonly base: string;
   private readonly token: string | undefined;
-  private readonly timeout: number;
   private readonly attempts: number;
 
   constructor(options: RegistryOptions = {}) {
     this.base = `${(options.url || DEFAULT_REGISTRY_URL).replace(/\/+$/, "")}/v1/modules`;
     this.token = options.token || undefined;
-    this.timeout = options.timeout ?? 30_000;
     this.attempts = options.attempts ?? 3;
   }
 
@@ -70,13 +69,12 @@ export class Registry {
   }
 
   async publish(name: string, version: string, bundle: Buffer): Promise<Release> {
-    if (!this.token) throw new Error("A registry token is required to publish");
     const request: PublishRequest = { version, bundle: bundle.toString("base64") };
     const res = await fetch(this.path(name), {
       method: "POST",
       headers: { authorization: `Bearer ${this.token}`, "content-type": "application/json", accept: "application/json" },
       body: JSON.stringify(request),
-      signal: AbortSignal.timeout(this.timeout),
+      signal: AbortSignal.timeout(TIMEOUT),
     });
     if (res.status !== 201 && res.status !== 200) throw await errorFrom(res, `Cannot publish ${name}@${version}`);
     const body = (await res.json()) as { release?: Release };
@@ -96,13 +94,13 @@ export class Registry {
     if (this.token) headers.authorization = `Bearer ${this.token}`;
     for (let attempt = 1; ; attempt++) {
       try {
-        const res = await fetch(url, { headers, signal: AbortSignal.timeout(this.timeout) });
+        const res = await fetch(url, { headers, signal: AbortSignal.timeout(TIMEOUT) });
         if ((res.status < 500 && res.status !== 429) || attempt >= this.attempts) return res;
         await res.body?.cancel();
       } catch (error) {
         if (attempt >= this.attempts) throw new Error(`Cannot reach the registry at ${url}: ${(error as Error).message}`, { cause: error });
       }
-      await new Promise((resolve) => setTimeout(resolve, 500 * 2 ** (attempt - 1)));
+      await sleep(500 * 2 ** (attempt - 1));
     }
   }
 }

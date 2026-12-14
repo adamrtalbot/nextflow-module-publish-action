@@ -1,7 +1,6 @@
 import { execFile } from "node:child_process";
-import { existsSync } from "node:fs";
 import { readdir, stat } from "node:fs/promises";
-import { join, normalize } from "node:path";
+import { dirname, join, normalize } from "node:path";
 import { promisify } from "node:util";
 
 const run = promisify(execFile);
@@ -24,12 +23,14 @@ export async function discoverModules(paths: string[]): Promise<string[]> {
 }
 
 async function walk(dir: string, found: Set<string>): Promise<void> {
-  if (existsSync(join(dir, "main.nf")) && existsSync(join(dir, "meta.yml"))) found.add(dir);
-  for (const entry of await readdir(dir, { withFileTypes: true })) {
-    if (entry.isDirectory() && !entry.name.startsWith(".") && !SKIP_DIRS.has(entry.name)) {
-      await walk(join(dir, entry.name), found);
-    }
-  }
+  const entries = await readdir(dir, { withFileTypes: true });
+  const files = new Set(entries.filter((e) => e.isFile()).map((e) => e.name));
+  if (files.has("main.nf") && files.has("meta.yml")) found.add(dir);
+  await Promise.all(
+    entries
+      .filter((e) => e.isDirectory() && !e.name.startsWith(".") && !SKIP_DIRS.has(e.name))
+      .map((e) => walk(join(dir, e.name), found)),
+  );
 }
 
 export interface GitEvent {
@@ -65,13 +66,16 @@ export async function changedFiles(base: string): Promise<string[]> {
  * contains it, so a change in samtools/sort does not also select a parent samtools module.
  */
 export function filterChanged(modules: string[], files: string[]): string[] {
+  const known = new Set(modules);
   const hit = new Set<string>();
   for (const file of files) {
-    let owner: string | undefined;
-    for (const dir of modules) {
-      if ((dir === "." || file.startsWith(`${dir}/`)) && (!owner || dir.length > owner.length)) owner = dir;
+    // walk up from the file: the first module directory reached is the deepest owner
+    for (let dir = dirname(file), up = ""; dir !== up; up = dir, dir = dirname(dir)) {
+      if (known.has(dir)) {
+        hit.add(dir);
+        break;
+      }
     }
-    if (owner) hit.add(owner);
   }
   return modules.filter((dir) => hit.has(dir));
 }

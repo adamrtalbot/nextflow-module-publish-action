@@ -27048,9 +27048,8 @@ function info(message) {
 
 // src/discover.ts
 import { execFile } from "node:child_process";
-import { existsSync as existsSync2 } from "node:fs";
 import { readdir as readdir2, stat as stat2 } from "node:fs/promises";
-import { join, normalize } from "node:path";
+import { dirname, join, normalize } from "node:path";
 import { promisify } from "node:util";
 var run = promisify(execFile);
 var SKIP_DIRS = /* @__PURE__ */ new Set(["node_modules", "tests"]);
@@ -27066,12 +27065,12 @@ async function discoverModules(paths) {
   return [...found].sort();
 }
 async function walk(dir, found) {
-  if (existsSync2(join(dir, "main.nf")) && existsSync2(join(dir, "meta.yml"))) found.add(dir);
-  for (const entry of await readdir2(dir, { withFileTypes: true })) {
-    if (entry.isDirectory() && !entry.name.startsWith(".") && !SKIP_DIRS.has(entry.name)) {
-      await walk(join(dir, entry.name), found);
-    }
-  }
+  const entries = await readdir2(dir, { withFileTypes: true });
+  const files = new Set(entries.filter((e) => e.isFile()).map((e) => e.name));
+  if (files.has("main.nf") && files.has("meta.yml")) found.add(dir);
+  await Promise.all(
+    entries.filter((e) => e.isDirectory() && !e.name.startsWith(".") && !SKIP_DIRS.has(e.name)).map((e) => walk(join(dir, e.name), found))
+  );
 }
 function baseCommit(since, event) {
   if (since) return since;
@@ -27093,16 +27092,21 @@ async function changedFiles(base) {
   return stdout.split("\n").filter(Boolean);
 }
 function filterChanged(modules, files) {
+  const known = new Set(modules);
   const hit = /* @__PURE__ */ new Set();
   for (const file of files) {
-    let owner;
-    for (const dir of modules) {
-      if ((dir === "." || file.startsWith(`${dir}/`)) && (!owner || dir.length > owner.length)) owner = dir;
+    for (let dir = dirname(file), up = ""; dir !== up; up = dir, dir = dirname(dir)) {
+      if (known.has(dir)) {
+        hit.add(dir);
+        break;
+      }
     }
-    if (owner) hit.add(owner);
   }
   return modules.filter((dir) => hit.has(dir));
 }
+
+// src/registry.ts
+import { setTimeout as sleep } from "node:timers/promises";
 
 // src/bundle.ts
 var import_yaml = __toESM(require_dist(), 1);
@@ -27220,6 +27224,7 @@ function tarHeader(path, size) {
 }
 
 // src/registry.ts
+var TIMEOUT = 3e4;
 var DEFAULT_REGISTRY_URL = "https://registry.nextflow.io/api";
 var RegistryError = class extends Error {
   status;
@@ -27234,12 +27239,10 @@ var RegistryError = class extends Error {
 var Registry = class {
   base;
   token;
-  timeout;
   attempts;
   constructor(options = {}) {
     this.base = `${(options.url || DEFAULT_REGISTRY_URL).replace(/\/+$/, "")}/v1/modules`;
     this.token = options.token || void 0;
-    this.timeout = options.timeout ?? 3e4;
     this.attempts = options.attempts ?? 3;
   }
   /** The release of `name` at `version`, or undefined when the registry has none. */
@@ -27266,13 +27269,12 @@ var Registry = class {
     return bundle;
   }
   async publish(name, version, bundle) {
-    if (!this.token) throw new Error("A registry token is required to publish");
     const request = { version, bundle: bundle.toString("base64") };
     const res = await fetch(this.path(name), {
       method: "POST",
       headers: { authorization: `Bearer ${this.token}`, "content-type": "application/json", accept: "application/json" },
       body: JSON.stringify(request),
-      signal: AbortSignal.timeout(this.timeout)
+      signal: AbortSignal.timeout(TIMEOUT)
     });
     if (res.status !== 201 && res.status !== 200) throw await errorFrom(res, `Cannot publish ${name}@${version}`);
     const body = await res.json();
@@ -27288,13 +27290,13 @@ var Registry = class {
     if (this.token) headers.authorization = `Bearer ${this.token}`;
     for (let attempt = 1; ; attempt++) {
       try {
-        const res = await fetch(url, { headers, signal: AbortSignal.timeout(this.timeout) });
+        const res = await fetch(url, { headers, signal: AbortSignal.timeout(TIMEOUT) });
         if (res.status < 500 && res.status !== 429 || attempt >= this.attempts) return res;
         await res.body?.cancel();
       } catch (error2) {
         if (attempt >= this.attempts) throw new Error(`Cannot reach the registry at ${url}: ${error2.message}`, { cause: error2 });
       }
-      await new Promise((resolve) => setTimeout(resolve, 500 * 2 ** (attempt - 1)));
+      await sleep(500 * 2 ** (attempt - 1));
     }
   }
 };
@@ -27325,17 +27327,15 @@ async function stageModule(path, defaults) {
     doc.set("name", `${defaults.namespace}/${pathName(path, defaults.namespace) ?? name}`);
     changed = true;
   }
-  if (defaults.version && !doc.has("version")) {
-    doc.set("version", defaults.version);
-    changed = true;
-  }
-  if (defaults.license && !doc.has("license")) {
-    doc.set("license", defaults.license);
-    changed = true;
+  for (const key of ["version", "license"]) {
+    if (defaults[key] && !doc.has(key)) {
+      doc.set(key, defaults[key]);
+      changed = true;
+    }
   }
   if (changed) files.set("meta.yml", Buffer.from(doc.toString()));
   const spec = doc.toJS() ?? {};
-  const staged = { path, name: String(spec.name ?? ""), version: String(spec.version ?? ""), files };
+  const staged = { name: String(spec.name ?? ""), version: String(spec.version ?? ""), files };
   if (!staged.name || !staged.version) throw new Error("meta.yml needs a name and a version (or set the namespace and version inputs)");
   if (defaults.generateReadme && !files.has("README.md")) {
     files.set("README.md", Buffer.from(readme(spec)));
@@ -27380,34 +27380,39 @@ async function run2(options) {
   });
   return mapLimit(options.modules, options.concurrency ?? 8, async (path) => {
     const result = { path, name: "", version: "", status: "invalid", messages: [] };
+    let staged;
     try {
-      const staged = await stageModule(path, options.defaults);
-      Object.assign(result, { name: staged.name, version: staged.version });
-      const bundle = createBundle(staged.files);
-      result.checksum = checksum(bundle);
-      result.status = "error";
-      result.status = await check(options.registry, staged, result);
-      if (result.status === "new" && !options.dryRun) {
-        result.status = await publish(options.registry, staged, bundle, result);
-        if (result.status === "published") log(`Published ${staged.name}@${staged.version}`);
-      }
+      staged = await stageModule(path, options.defaults);
     } catch (error2) {
       result.messages.push(error2.message);
+      return result;
+    }
+    const bundle = createBundle(staged.files);
+    Object.assign(result, { name: staged.name, version: staged.version, checksum: checksum(bundle) });
+    result.status = await check(options.registry, staged, result);
+    if (result.status === "new" && !options.dryRun) {
+      result.status = await publish(options.registry, staged, bundle, result);
+      if (result.status === "published") log(`Published ${staged.name}@${staged.version}`);
     }
     return result;
   });
 }
 async function check(registry, staged, result) {
   const ref = `${staged.name}@${staged.version}`;
-  const existing = await registry.getRelease(staged.name, staged.version);
-  if (!existing) return "new";
-  if (existing.status === "REVOKED") {
-    result.messages.push(`${ref} was revoked. Bump the version in meta.yml.`);
+  try {
+    const existing = await registry.getRelease(staged.name, staged.version);
+    if (!existing) return "new";
+    if (existing.status === "REVOKED") {
+      result.messages.push(`${ref} was revoked. Bump the version in meta.yml.`);
+      return "conflict";
+    }
+    if (await sameAsPublished(registry, staged, existing, result.checksum)) return "unchanged";
+    result.messages.push(`${ref} is already published with different content (registry ${existing.checksum}). Bump the version in meta.yml.`);
     return "conflict";
+  } catch (error2) {
+    result.messages.push(error2.message);
+    return "error";
   }
-  if (await sameAsPublished(registry, staged, existing, result.checksum)) return "unchanged";
-  result.messages.push(`${ref} is already published with different content (registry ${existing.checksum}). Bump the version in meta.yml.`);
-  return "conflict";
 }
 async function publish(registry, staged, bundle, result) {
   try {
@@ -27418,8 +27423,8 @@ async function publish(registry, staged, bundle, result) {
     return "published";
   } catch (error2) {
     if (error2 instanceof RegistryError && error2.status === 409) {
-      const existing = await registry.getRelease(staged.name, staged.version).catch(() => void 0);
-      if (existing && await sameAsPublished(registry, staged, existing, result.checksum).catch(() => false)) return "unchanged";
+      const status = await check(registry, staged, result);
+      if (status !== "new") return status;
     }
     result.messages.push(error2.message);
     return "failed";
@@ -27453,21 +27458,16 @@ async function main() {
   const token = getInput("token");
   if (token) setSecret(token);
   if (!dryRun && !token) throw new Error("No registry token. Set `token`, or keep `dry-run: true`.");
-  let modules = await discoverModules(paths.length ? paths : ["."]);
-  if (changedOnly) {
-    const event = readEvent();
-    const base = baseCommit(getInput("since"), {
-      name: process.env.GITHUB_EVENT_NAME ?? "",
-      prBaseSha: event.pull_request?.base?.sha,
-      pushBeforeSha: event.before
-    });
-    if (base) {
-      modules = filterChanged(modules, await changedFiles(base));
-      info(`${modules.length} module(s) changed since ${base.slice(0, 7)}`);
-    } else {
-      info(`No base commit for event '${process.env.GITHUB_EVENT_NAME}', selecting all modules`);
-    }
-  }
+  const event = readEvent();
+  const base = changedOnly ? baseCommit(getInput("since"), {
+    name: process.env.GITHUB_EVENT_NAME ?? "",
+    prBaseSha: event.pull_request?.base?.sha,
+    pushBeforeSha: event.before
+  }) : void 0;
+  if (changedOnly && !base) info(`No base commit for event '${process.env.GITHUB_EVENT_NAME}', selecting all modules`);
+  const [found, files] = await Promise.all([discoverModules(paths.length ? paths : ["."]), base ? changedFiles(base) : void 0]);
+  const modules = files ? filterChanged(found, files) : found;
+  if (base) info(`${modules.length} module(s) changed since ${base.slice(0, 7)}`);
   setOutput("modules", modules);
   info(`Selected ${modules.length} module(s)`);
   const results = await run2({

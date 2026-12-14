@@ -170,8 +170,8 @@ describe("run", () => {
     registry = await fakeRegistry({ raceOnPublish: { version: "1.0.0", bundle, checksum: checksum(bundle) } });
     const results = await run(options([same!, other!]));
     // a: the racing release has the same content; b: it has a's content, so it differs
-    expect(results.map((r) => r.status)).toEqual(["unchanged", "failed"]);
-    expect(results[1]!.messages[0]).toContain("HTTP 409");
+    expect(results.map((r) => r.status)).toEqual(["unchanged", "conflict"]);
+    expect(results[1]!.messages[0]).toContain("different content");
   });
 
   it("reports a publish failure and carries on", async () => {

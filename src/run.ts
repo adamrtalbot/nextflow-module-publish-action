@@ -44,35 +44,41 @@ export async function run(options: RunOptions): Promise<Result[]> {
   const log = options.log ?? (() => {});
   return mapLimit(options.modules, options.concurrency ?? 8, async (path) => {
     const result: Result = { path, name: "", version: "", status: "invalid", messages: [] };
+    let staged: StagedModule;
     try {
-      const staged = await stageModule(path, options.defaults);
-      Object.assign(result, { name: staged.name, version: staged.version });
-      const bundle = createBundle(staged.files);
-      result.checksum = checksum(bundle);
-      result.status = "error"; // a failed lookup must never pass for "new"
-      result.status = await check(options.registry, staged, result);
-      if (result.status === "new" && !options.dryRun) {
-        result.status = await publish(options.registry, staged, bundle, result);
-        if (result.status === "published") log(`Published ${staged.name}@${staged.version}`);
-      }
+      staged = await stageModule(path, options.defaults);
     } catch (error) {
       result.messages.push((error as Error).message);
+      return result;
+    }
+    const bundle = createBundle(staged.files);
+    Object.assign(result, { name: staged.name, version: staged.version, checksum: checksum(bundle) });
+    result.status = await check(options.registry, staged, result);
+    if (result.status === "new" && !options.dryRun) {
+      result.status = await publish(options.registry, staged, bundle, result);
+      if (result.status === "published") log(`Published ${staged.name}@${staged.version}`);
     }
     return result;
   });
 }
 
+/** Compare with the registry. Never throws: a failed lookup is an `error`, never `new`. */
 async function check(registry: Registry, staged: StagedModule, result: Result): Promise<Status> {
   const ref = `${staged.name}@${staged.version}`;
-  const existing = await registry.getRelease(staged.name, staged.version);
-  if (!existing) return "new";
-  if (existing.status === "REVOKED") {
-    result.messages.push(`${ref} was revoked. Bump the version in meta.yml.`);
+  try {
+    const existing = await registry.getRelease(staged.name, staged.version);
+    if (!existing) return "new";
+    if (existing.status === "REVOKED") {
+      result.messages.push(`${ref} was revoked. Bump the version in meta.yml.`);
+      return "conflict";
+    }
+    if (await sameAsPublished(registry, staged, existing, result.checksum!)) return "unchanged";
+    result.messages.push(`${ref} is already published with different content (registry ${existing.checksum}). Bump the version in meta.yml.`);
     return "conflict";
+  } catch (error) {
+    result.messages.push((error as Error).message);
+    return "error";
   }
-  if (await sameAsPublished(registry, staged, existing, result.checksum!)) return "unchanged";
-  result.messages.push(`${ref} is already published with different content (registry ${existing.checksum}). Bump the version in meta.yml.`);
-  return "conflict";
 }
 
 async function publish(registry: Registry, staged: StagedModule, bundle: Buffer, result: Result): Promise<Status> {
@@ -83,10 +89,10 @@ async function publish(registry: Registry, staged: StagedModule, bundle: Buffer,
     }
     return "published";
   } catch (error) {
-    // 409: another run published this version since the check, so compare again
+    // 409: another run published this version since the check, so check again
     if (error instanceof RegistryError && error.status === 409) {
-      const existing = await registry.getRelease(staged.name, staged.version).catch(() => undefined);
-      if (existing && (await sameAsPublished(registry, staged, existing, result.checksum!).catch(() => false))) return "unchanged";
+      const status = await check(registry, staged, result);
+      if (status !== "new") return status;
     }
     result.messages.push((error as Error).message);
     return "failed";

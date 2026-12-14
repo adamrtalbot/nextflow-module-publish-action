@@ -12,21 +12,18 @@ async function main(): Promise<void> {
   if (token) core.setSecret(token);
   if (!dryRun && !token) throw new Error("No registry token. Set `token`, or keep `dry-run: true`.");
 
-  let modules = await discoverModules(paths.length ? paths : ["."]);
-  if (changedOnly) {
-    const event = readEvent();
-    const base = baseCommit(core.getInput("since"), {
-      name: process.env.GITHUB_EVENT_NAME ?? "",
-      prBaseSha: event.pull_request?.base?.sha,
-      pushBeforeSha: event.before,
-    });
-    if (base) {
-      modules = filterChanged(modules, await changedFiles(base));
-      core.info(`${modules.length} module(s) changed since ${base.slice(0, 7)}`);
-    } else {
-      core.info(`No base commit for event '${process.env.GITHUB_EVENT_NAME}', selecting all modules`);
-    }
-  }
+  const event = readEvent();
+  const base = changedOnly
+    ? baseCommit(core.getInput("since"), {
+        name: process.env.GITHUB_EVENT_NAME ?? "",
+        prBaseSha: event.pull_request?.base?.sha,
+        pushBeforeSha: event.before,
+      })
+    : undefined;
+  if (changedOnly && !base) core.info(`No base commit for event '${process.env.GITHUB_EVENT_NAME}', selecting all modules`);
+  const [found, files] = await Promise.all([discoverModules(paths.length ? paths : ["."]), base ? changedFiles(base) : undefined]);
+  const modules = files ? filterChanged(found, files) : found;
+  if (base) core.info(`${modules.length} module(s) changed since ${base.slice(0, 7)}`);
   core.setOutput("modules", modules);
   core.info(`Selected ${modules.length} module(s)`);
 
