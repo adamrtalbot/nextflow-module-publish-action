@@ -57,10 +57,17 @@ describe("filterKinds", () => {
 
 describe("filterChanged", () => {
   const modules = ["modules/a", "modules/tool", "modules/tool/sub"];
-  it("gives a file to the deepest module containing it", () => {
-    const abs = (...files: string[]) => files.map((f) => resolve(f));
-    expect(filterChanged(modules, abs("modules/tool/sub/main.nf"))).toEqual(["modules/tool/sub"]);
+  const abs = (...files: string[]) => files.map((f) => resolve(f));
+  it("selects every module whose bundle holds the file", () => {
+    // modules/tool bundles modules/tool/sub, so a change there changes both bundles
+    expect(filterChanged(modules, abs("modules/tool/sub/main.nf"))).toEqual(["modules/tool", "modules/tool/sub"]);
     expect(filterChanged(modules, abs("modules/tool/main.nf", "README.md", "modules/ab/x"))).toEqual(["modules/tool"]);
+  });
+  it("skips files the bundle leaves out", () => {
+    const files = abs("modules/tool/modules/dep/main.nf", "modules/tool/.module-info", "modules/tool/sub/.git/HEAD");
+    expect(filterChanged(modules, files)).toEqual([]);
+    // a nested modules/ below the root is bundled
+    expect(filterChanged(modules, abs("modules/a/x/modules/y"))).toEqual(["modules/a"]);
   });
 });
 

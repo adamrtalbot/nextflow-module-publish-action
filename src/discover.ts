@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process";
 import { readdir, readFile, stat } from "node:fs/promises";
-import { dirname, join, normalize, resolve } from "node:path";
+import { dirname, join, normalize, relative, resolve, sep } from "node:path";
 import { promisify } from "node:util";
 import { parse } from "yaml";
 import { message } from "./registry.ts";
@@ -117,20 +117,20 @@ export async function filterKinds(modules: string[], kinds: string[]): Promise<s
 }
 
 /**
- * Modules that own at least one of the changed files (absolute paths). A file belongs to the
- * deepest module that contains it, so a change in samtools/sort does not also select a
- * parent samtools module. Module paths may be relative to the working directory or absolute.
+ * Modules whose bundle holds at least one of the changed files (absolute paths). A bundle
+ * holds nested modules too, so a change in samtools/sort also selects a parent samtools
+ * module, but not one whose own modules/, `.git` or `.module-info` holds the file, as the
+ * bundle leaves those out. Module paths may be relative to the working directory or absolute.
  */
 export function filterChanged(modules: string[], files: string[]): string[] {
   const known = new Set(modules.map((dir) => resolve(dir)));
   const hit = new Set<string>();
   for (const file of files) {
-    // walk up from the file: the first module directory reached is the deepest owner
     for (let dir = dirname(file), up = ""; dir !== up; up = dir, dir = dirname(dir)) {
-      if (known.has(dir)) {
-        hit.add(dir);
-        break;
-      }
+      if (!known.has(dir)) continue;
+      // same exclusions as readModuleFiles
+      const parts = relative(dir, file).split(sep);
+      if (parts[0] !== "modules" && !parts.some((p) => p === ".git" || p === ".module-info")) hit.add(dir);
     }
   }
   return modules.filter((dir) => hit.has(resolve(dir)));

@@ -64,7 +64,7 @@ async function report(results: Result[], dryRun: boolean): Promise<void> {
   const rows = results
     .filter((r) => r.status !== "unchanged")
     // summary cells are raw HTML, and a registry error can be an HTML error page
-    .map((r) => [escape(r.name) || "-", escape(r.version) || "-", `\`${escape(r.path)}\``, r.status, r.messages.map(escape).join("<br>")]);
+    .map((r) => [escape(r.name) || "-", escape(r.version) || "-", `<code>${escape(r.path)}</code>`, r.status, r.messages.map(escape).join("<br>")]);
   core.summary.addHeading(`Nextflow modules${dryRun ? " (dry run)" : ""}`, 3).addRaw(counts.join(", ") || "No modules selected", true);
   if (rows.length) {
     core.summary.addTable([
