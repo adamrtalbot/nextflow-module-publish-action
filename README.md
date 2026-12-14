@@ -97,22 +97,22 @@ A pull request dry run logs one line per module:
 ```
 2 module(s) changed since 3f2a9c1
 Selected 2 module(s)
-new       nf-core/fastqc@0.0.0-8b1d2e4 (modules/nf-core/fastqc)
-unchanged nf-core/multiqc@1.2.0 (modules/nf-core/multiqc)
+new       acme/fastqc@1.1.0 (modules/fastqc)
+unchanged acme/multiqc@1.2.0 (modules/multiqc)
 ```
 
 `new` means the registry doesn't have that version yet, so the push to `main` will publish it:
 
 ```
-Published nf-core/fastqc@0.0.0-8b1d2e4
-published nf-core/fastqc@0.0.0-8b1d2e4 (modules/nf-core/fastqc)
+Published acme/fastqc@1.1.0
+published acme/fastqc@1.1.0 (modules/fastqc)
 ```
 
 A module that fails is annotated on its `meta.yml`, and the step fails at the end:
 
 ```
-conflict  nf-core/bwa/mem@1.0.0 (modules/nf-core/bwa/mem)
-Error: nf-core/bwa/mem@1.0.0 is already published with different content (registry sha256:…). Bump the version in meta.yml.
+conflict  acme/bwa/mem@1.0.0 (modules/bwa/mem)
+Error: acme/bwa/mem@1.0.0 is already published with different content (registry sha256:…). Bump the version in meta.yml.
 Error: 1 of 3 module(s) failed
 ```
 
@@ -122,7 +122,7 @@ The `results` output for the dry run above:
 
 ```json
 [
-  {"path": "modules/nf-core/fastqc", "name": "nf-core/fastqc", "version": "0.0.0-8b1d2e4", "status": "new", "checksum": "sha256:…"},
-  {"path": "modules/nf-core/multiqc", "name": "nf-core/multiqc", "version": "1.2.0", "status": "unchanged", "checksum": "sha256:…"}
+  {"path": "modules/fastqc", "name": "acme/fastqc", "version": "1.1.0", "status": "new", "checksum": "sha256:…"},
+  {"path": "modules/multiqc", "name": "acme/multiqc", "version": "1.2.0", "status": "unchanged", "checksum": "sha256:…"}
 ]
 ```
