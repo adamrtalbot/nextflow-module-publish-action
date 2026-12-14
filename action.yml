@@ -1,5 +1,5 @@
 name: Publish Nextflow modules
-description: Find and publish Nextflow modules to the Nextflow module registry through its API, skipping versions already published.
+description: Find and publish Nextflow modules to the Nextflow module registry, skipping versions already published.
 branding:
   icon: upload-cloud
   color: green
@@ -22,7 +22,7 @@ inputs:
     required: false
     default: "false"
   since:
-    description: Commit SHA or branch name to diff against when changed-only is true, from the point HEAD branched off it (a shallow clone fetches full history to find it). Defaults to the PR base or the previous push.
+    description: Branch name or commit SHA to compare against when changed-only is true. Defaults to the PR base or the previous push.
     required: false
     default: ""
   kind:
@@ -42,7 +42,7 @@ inputs:
     required: false
     default: ""
   generate-readme:
-    description: Generate a README.md from meta.yml for modules that have none (bundle only, the repository is not changed).
+    description: Generate a README.md from meta.yml for modules that have none (the repository is not changed).
     required: false
     default: "false"
   registry-url:

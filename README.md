@@ -3,13 +3,13 @@
 > [!WARNING]
 > This action is a draft. It has not published a module to the registry yet, and its inputs may change.
 
-A GitHub Action that finds and publishes Nextflow modules to the [Nextflow module registry](https://registry.nextflow.io). It talks to the registry API itself, so it needs neither Java nor Nextflow.
+A GitHub Action that publishes Nextflow modules to the [Nextflow module registry](https://registry.nextflow.io). It needs neither Java nor Nextflow.
 
-One run handles every module in a repository. It finds each directory under `path` that holds both `main.nf` and `meta.yml` (or only those changed since the base commit), bundles each one the way `nextflow module publish` does, and uploads it. The registry validates each bundle, including that `main.nf` matches the module's kind, and the action reports the registry's error for any module it rejects. Modules are independent: one failure does not stop the rest, and the step fails at the end if any module failed.
+The action finds every module under `path`, meaning each folder with a `main.nf` and a `meta.yml`, and publishes the versions the registry doesn't have yet. If the registry rejects a module, the action shows the registry's error and carries on with the rest. The step fails at the end if any module failed.
 
-A module is a process or a workflow, as `kind` in its `meta.yml` says. A module with no `kind` is a process. A workflow module includes its dependencies by registry name (`include { BOWTIE2_ALIGN } from 'nf-core/bowtie2/align'`) and lists them under `requires.modules` in `meta.yml` as `name@version`. The action publishes both kinds as written.
+A module is a process or a workflow, as `kind` in its `meta.yml` says. A module with no `kind` is a process. A workflow module includes its dependencies by registry name (`include { BOWTIE2_ALIGN } from 'nf-core/bowtie2/align'`) and lists them under `requires.modules` in `meta.yml` as `name@version`.
 
-Running it again is safe. A version already in the registry with the same content is skipped; the same version with different content fails.
+You can rerun the action. It skips a version the registry already has with the same files. The same version with different files fails, so bump the version when you change a module.
 
 ## Usage
 
@@ -38,13 +38,15 @@ jobs:
           dry-run: ${{ github.event_name == 'pull_request' }}
 ```
 
-A dry run checks the registry without uploading, so a pull request shows which modules would be published and fails if one reuses a published version. The registry has no validate-only call, so a dry run cannot catch what the registry would reject. Reading the registry needs no token, which keeps dry runs working on fork pull requests, where GitHub withholds secrets.
+On pull requests the example does a dry run: it checks the registry and lists what it would publish, without uploading. A dry run tells you whether each version is free, but not whether the registry will accept the module. Dry runs need no token, so they work on pull requests from forks.
 
 ### Choosing modules
 
-`kind` keeps the kinds you list, read from each `meta.yml`. `kind: Process` skips workflows, `kind: Workflow` skips processes, and an empty `kind` keeps both. The registry has no API for publishing pipelines yet, so `kind: Pipeline` selects modules it will reject.
+`kind` keeps the kinds you list. `kind: Process` skips workflows, `kind: Workflow` skips processes, and an empty `kind` keeps both. The registry can't publish pipelines yet, so it rejects modules selected with `kind: Pipeline`.
 
-`changed-only: true` keeps the modules with files changed since the pull request base or the previous push. A file belongs to the deepest module containing it. Events with no base commit (`workflow_dispatch`, `schedule`, `merge_group`, tag pushes, the first push of a branch) fail the step unless `since` is set. With `since`, the action diffs from the point where HEAD branched off `since`, so changes made only on `since` don't count. In a shallow clone it fetches the full history to find that point. Under `pull_request_target`, `actions/checkout` checks out the base branch by default, so no module counts as changed. Without `since`, the action diffs from the pull request base or the previous push and assumes HEAD descends from it. If you check out the pull request head (`ref: ${{ github.event.pull_request.head.sha }}`) or force-push, the action also selects modules changed only on the base branch. Set `since` to the base branch to diff from the merge base instead.
+`changed-only: true` keeps the modules with files changed since the pull request base or the previous push. A file belongs to the deepest module that contains it. Runs with no earlier commit to compare against (`workflow_dispatch`, `schedule`, `merge_group`, tag pushes, the first push of a branch) fail unless you set `since`. `since` takes a branch name or commit SHA, and counts only the changes your branch made since it split from that one.
+
+Keep the default `actions/checkout` settings. If you check out the pull request head or force-push, set `since` to the base branch, or the action also selects modules changed only on the base branch. Under `pull_request_target` the default checkout is the base branch, so no module counts as changed.
 
 ```yaml
       - uses: actions/checkout@v7
@@ -58,10 +60,10 @@ A dry run checks the registry without uploading, so a pull request shows which m
 
 ### nf-core style modules
 
-nf-core `meta.yml` files have no namespace, version or license, and nf-core modules have no README. These inputs fill the gaps in the bundle and leave the files in your repository alone:
+nf-core `meta.yml` files have no namespace, version or license, and nf-core modules have no README. These inputs fill the gaps in what the action publishes, without changing your repository:
 
-- `namespace: nf-core` names each module after its path below the `nf-core` folder, as the registry does: `modules/nf-core/bwa/mem` becomes `nf-core/bwa/mem`.
-- `version: 0.0.0-<short sha>` gives every changed module the commit being built. The registry's nf-core importer uses the same format with the 7-character SHA, so shorten `github.sha` in an earlier step. The importer stamps the repository HEAD at each sync, so its version for a module can differ from yours. Pair it with `changed-only`, or every module gets a new version on every run.
+- `namespace: nf-core` names each module after its path below the `nf-core` folder: `modules/nf-core/bwa/mem` becomes `nf-core/bwa/mem`.
+- `version: 0.0.0-<short sha>` gives each changed module the commit you're building. Shorten `github.sha` to 7 characters in an earlier step, as the example does. Pair it with `changed-only`, or every module gets a new version on every run.
 - `generate-readme: true` writes a README.md from `meta.yml`. Without one, the registry shows the `meta.yml` description.
 
 ```yaml
@@ -89,7 +91,7 @@ jobs:
           dry-run: ${{ github.event_name == 'pull_request' }}
 ```
 
-Point the action at `modules/nf-core` only: the registry imports `subworkflows/nf-core` itself and rewrites their includes to registry names.
+Leave `subworkflows/nf-core` out of `path`. The registry publishes nf-core subworkflows itself.
 
 ## Inputs
 
@@ -99,7 +101,7 @@ Point the action at `modules/nf-core` only: the registry imports `subworkflows/n
 | `token` | | Registry access token. Required when `dry-run` is false. |
 | `dry-run` | `true` | Check the registry without uploading. Set to `false` to publish. |
 | `changed-only` | `false` | Only select modules changed since the base commit. Fails if there is none and `since` is unset. |
-| `since` | | Commit SHA or branch name to diff against, from the point HEAD branched off it. Defaults to the pull request base or the previous push. |
+| `since` | | Branch name or commit SHA to compare against. Defaults to the pull request base or the previous push. |
 | `kind` | | Kinds of module to select, from each `meta.yml`: `Process`, `Workflow`, or both (comma or newline separated). A module with no kind is a `Process`. Empty selects every kind. |
 | `namespace` | | Namespace for module names that have none. |
 | `version` | | Version for modules with none, e.g. `0.0.0-` and a short commit SHA. |
@@ -123,14 +125,8 @@ Each module ends with one status:
 | `published` | Published by this run. |
 | `unchanged` | Already published with the same content. Nothing to do. |
 | `invalid` | `meta.yml` is missing or unreadable, or has no name or version. |
-| `conflict` | Already published or revoked with different content. Bump the version. |
+| `conflict` | Already published with different files, or revoked. Bump the version. |
 | `error` | The registry could not be checked. |
 | `failed` | The registry rejected the upload. The details show its error. |
 
 The step fails if any module ends `invalid`, `conflict`, `error` or `failed`, and the job summary lists each one with the reason.
-
-## How a version counts as already published
-
-The registry stores the SHA-256 of each bundle. The action builds bundles with sorted entries and fixed timestamps and owners, so the same files always give the same checksum, and a matching checksum skips the module at once.
-
-Bundles made by `nextflow module publish` carry real timestamps and owners, so their checksum never matches. When the checksums differ, the action downloads the published bundle and compares the files: `meta.yml` as parsed YAML, since the registry rewrites it when importing modules, and every other file byte for byte. A generated README.md counts only if the published bundle has a README too.
