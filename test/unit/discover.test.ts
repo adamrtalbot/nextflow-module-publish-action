@@ -48,8 +48,8 @@ describe("filterKind", () => {
     });
     const dirs = ["proc", "flow", "lower", "broken"].map((d) => join(root, d));
     const names = async (kind: string) => (await filterKind(dirs, kind)).map((d) => d.slice(root.length + 1));
-    expect(await names("Process")).toEqual(["proc", "broken"]);
-    expect(await names("Workflow")).toEqual(["flow", "broken"]);
+    expect(await names("Process")).toEqual(["proc", "lower", "broken"]);
+    expect(await names("Workflow")).toEqual(["flow", "lower", "broken"]);
     // the registry matches kind case-sensitively, so a typo or other case is an error
     await expect(names("workflow")).rejects.toThrow("kind must be Process or Workflow, not 'workflow'");
     await expect(names("Process,Workflow")).rejects.toThrow("kind must be Process or Workflow");

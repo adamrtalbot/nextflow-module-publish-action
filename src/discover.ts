@@ -104,14 +104,17 @@ const KINDS: readonly ModuleKind[] = ["Process", "Workflow"];
 /**
  * Modules whose meta.yml declares `kind`, which must be one of the registry's kinds (exact
  * case, as the registry matches). Like the registry, a module with no kind counts as a
- * Process. A meta.yml that can't be read is kept, so the run reports it rather than skipping it.
+ * Process. A meta.yml that can't be read, or declares a kind the registry rejects, is kept,
+ * so the run reports it rather than skipping it.
  */
 export async function filterKind(modules: string[], kind: string): Promise<string[]> {
   if (!KINDS.includes(kind as ModuleKind)) throw new Error(`kind must be ${KINDS.join(" or ")}, not '${kind}'`);
   const keep = await Promise.all(
     modules.map(async (dir) => {
       try {
-        return (parse(await readFile(join(dir, "meta.yml"), "utf8"))?.kind ?? "Process") === kind;
+        const declared: unknown = parse(await readFile(join(dir, "meta.yml"), "utf8"))?.kind ?? "Process";
+        // a kind the registry rejects is kept, so the run reports the registry's error
+        return declared === kind || !KINDS.includes(declared as ModuleKind);
       } catch {
         return true;
       }

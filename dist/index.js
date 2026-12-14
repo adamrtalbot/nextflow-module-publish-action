@@ -27337,7 +27337,8 @@ async function filterKind(modules, kind) {
   const keep = await Promise.all(
     modules.map(async (dir) => {
       try {
-        return ((0, import_yaml2.parse)(await readFile2(join2(dir, "meta.yml"), "utf8"))?.kind ?? "Process") === kind;
+        const declared = (0, import_yaml2.parse)(await readFile2(join2(dir, "meta.yml"), "utf8"))?.kind ?? "Process";
+        return declared === kind || !KINDS.includes(declared);
       } catch {
         return true;
       }

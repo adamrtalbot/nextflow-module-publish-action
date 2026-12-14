@@ -93,7 +93,6 @@ nf-core modules have no namespace, version or license in `meta.yml`. Fill them i
 A pull request dry run logs one line per module:
 
 ```
-2 module(s) changed since 3f2a9c1
 Selected 2 module(s)
 new       acme/fastqc@1.1.0 (modules/fastqc)
 unchanged acme/multiqc@1.2.0 (modules/multiqc)
