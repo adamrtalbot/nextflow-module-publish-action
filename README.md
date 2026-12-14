@@ -5,7 +5,9 @@
 
 A GitHub Action that finds and publishes Nextflow modules to the [Nextflow module registry](https://registry.nextflow.io). It talks to the registry API itself, so it needs neither Java nor Nextflow.
 
-One run handles every module in a repository. It finds each directory under `path` that holds both `main.nf` and `meta.yml` (or only those changed since the base commit), bundles each one the way `nextflow module publish` does, and uploads it. The registry validates each bundle, and the action reports the registry's error for any module it rejects. Modules are independent: one failure does not stop the rest, and the step fails at the end if any module failed.
+One run handles every module in a repository. It finds each directory under `path` that holds both `main.nf` and `meta.yml` (or only those changed since the base commit), bundles each one the way `nextflow module publish` does, and uploads it. The registry validates each bundle, including that `main.nf` matches the module's kind, and the action reports the registry's error for any module it rejects. Modules are independent: one failure does not stop the rest, and the step fails at the end if any module failed.
+
+A module is a process or a workflow, as `kind` in its `meta.yml` says. A module with no `kind` is a process. A workflow module includes its dependencies by registry name (`include { BOWTIE2_ALIGN } from 'nf-core/bowtie2/align'`) and lists them under `requires.modules` in `meta.yml` as `name@version`. The action publishes both kinds as written.
 
 Running it again is safe. A version already in the registry with the same content is skipped; the same version with different content fails.
 
@@ -38,7 +40,9 @@ jobs:
 
 A dry run checks the registry without uploading, so a pull request shows which modules would be published and fails if one reuses a published version. The registry has no validate-only call, so a dry run cannot catch what the registry would reject. Reading the registry needs no token, which keeps dry runs working on fork pull requests, where GitHub withholds secrets.
 
-### Only changed modules
+### Choosing modules
+
+`kind` keeps the kinds you list, read from each `meta.yml`. `kind: Process` skips workflows, `kind: Workflow` skips processes, and an empty `kind` keeps both. The registry has no API for publishing pipelines yet, so `kind: Pipeline` selects modules it will reject.
 
 `changed-only: true` keeps the modules with files changed since the pull request base or the previous push. A file belongs to the deepest module containing it. Events with no base commit (`workflow_dispatch`, `schedule`, `merge_group`, tag pushes, the first push of a branch) fail the step unless `since` is set. With `since`, the action diffs from the point where HEAD branched off `since`, so changes made only on `since` don't count. In a shallow clone it fetches the full history to find that point. Under `pull_request_target`, `actions/checkout` checks out the base branch by default, so no module counts as changed. Without `since`, the action diffs from the pull request base or the previous push and assumes HEAD descends from it. If you check out the pull request head (`ref: ${{ github.event.pull_request.head.sha }}`) or force-push, the action also selects modules changed only on the base branch. Set `since` to the base branch to diff from the merge base instead.
 
@@ -85,19 +89,7 @@ jobs:
           dry-run: ${{ github.event_name == 'pull_request' }}
 ```
 
-### Workflow modules
-
-The registry stores subworkflows as modules too. The action publishes them as written, so `meta.yml` and `main.nf` need the registry's format:
-
-- `kind: Workflow` in `meta.yml`. Without it the registry treats the module as a process and rejects a `main.nf` with no `process` block.
-- `include` statements that use registry names (`from 'nf-core/bowtie2/align'`) instead of relative paths.
-- `requires.modules` in `meta.yml`, listing each included module as `name@version`.
-
-The registry checks the kind and the format of `requires.modules`. It doesn't check includes, or whether the required modules exist.
-
-`kind` picks which kinds of module to publish, read from each `meta.yml`. Set `kind: Process` to publish processes and skip workflows, `kind: Workflow` for the reverse, or leave it empty for both. A module with no `kind` counts as a process, as in the registry. The registry has no API for publishing pipelines yet, so `kind: Pipeline` selects modules the registry will reject.
-
-The registry imports nf-core subworkflows and converts them to this format on its own, so don't point the action at `subworkflows/nf-core`.
+Point the action at `modules/nf-core` only: the registry imports `subworkflows/nf-core` itself and rewrites their includes to registry names.
 
 ## Inputs
 
