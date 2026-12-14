@@ -7,7 +7,7 @@ A GitHub Action that publishes Nextflow modules to the [Nextflow module registry
 
 The action finds every module under `path`, meaning each folder with a `main.nf` and a `meta.yml`, and publishes the versions the registry doesn't have yet. If the registry rejects a module, the action shows the registry's error and carries on with the rest. The step fails at the end if any module failed.
 
-A module is a process or a workflow, as `kind` in its `meta.yml` says. A module with no `kind` is a process. A workflow module includes its dependencies by registry name (`include { BOWTIE2_ALIGN } from 'nf-core/bowtie2/align'`) and lists them under `requires.modules` in `meta.yml` as `name@version` or a version range such as `name@>=1.2.0,<2.0.0`. The registry doesn't check includes or whether the required modules exist, so a workflow with relative includes still publishes, but its paths won't resolve once someone installs it.
+Modules can be processes or workflows. A workflow module needs `kind: Workflow` in its `meta.yml`, includes its dependencies by registry name (`include { BOWTIE2_ALIGN } from 'nf-core/bowtie2/align'`), and lists them under `requires.modules`. Relative includes still publish, but they break for anyone who installs the module.
 
 You can rerun the action. It skips a version the registry already has with the same files. The same version with different files fails, so bump the version when you change a module.
 
@@ -42,7 +42,7 @@ On pull requests the example does a dry run: it checks the registry and lists wh
 
 ### Choosing modules
 
-`kind` keeps the kinds you list. `kind: Process` skips workflows, `kind: Workflow` skips processes, and an empty `kind` keeps both. The registry can't publish pipelines yet, so it rejects modules selected with `kind: Pipeline`.
+Set `kind: Process` or `kind: Workflow` to publish only that kind.
 
 `changed-only: true` keeps the modules with files changed since the pull request base or the previous push. A file belongs to the deepest module that contains it. Runs with no earlier commit to compare against (`workflow_dispatch`, `schedule`, `merge_group`, tag pushes, the first push of a branch) fail unless you set `since`. `since` takes a branch name or commit SHA, and counts only the changes your branch made since it split from that one.
 
@@ -102,7 +102,7 @@ Leave `subworkflows/nf-core` out of `path`. The registry publishes nf-core subwo
 | `dry-run` | `true` | Check the registry without uploading. Set to `false` to publish. |
 | `changed-only` | `false` | Only select modules changed since the base commit. Fails if there is none and `since` is unset. |
 | `since` | | Branch name or commit SHA to compare against. Defaults to the pull request base or the previous push. |
-| `kind` | | Kinds of module to select, from each `meta.yml`: `Process`, `Workflow`, or both (comma or newline separated). A module with no kind is a `Process`. Empty selects every kind. |
+| `kind` | | Publish only `Process` or `Workflow` modules. Empty publishes both. |
 | `namespace` | | Namespace for module names that have none. |
 | `version` | | Version for modules with none, e.g. `0.0.0-` and a short commit SHA. |
 | `license` | | License for modules with none. |

@@ -26,7 +26,7 @@ inputs:
     required: false
     default: ""
   kind:
-    description: Only select modules whose meta.yml declares one of these kinds, e.g. `Process` or `Workflow` (comma or newline separated, case-insensitive). A module with no kind counts as a `Process`, as in the registry. Empty selects every kind.
+    description: Publish only `Process` or `Workflow` modules, as each meta.yml declares. Empty publishes both.
     required: false
     default: ""
   namespace:
