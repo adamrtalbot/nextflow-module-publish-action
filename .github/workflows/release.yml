@@ -8,14 +8,16 @@ permissions:
   contents: write
 
 jobs:
-  minor-tag:
+  move-tags:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - name: Point vX.Y at this release
+      - name: Point vX and vX.Y at this release
         env:
           TAG: ${{ github.event.release.tag_name }}
         run: |
           [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::$TAG is not vX.Y.Z"; exit 1; }
-          git tag -f "${TAG%.*}" "$TAG"
-          git push -f origin "${TAG%.*}"
+          for t in "${TAG%%.*}" "${TAG%.*}"; do
+            git tag -f "$t" "$TAG"
+            git push -f origin "$t"
+          done
