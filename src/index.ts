@@ -10,7 +10,7 @@ async function main(): Promise<void> {
   const changedOnly = core.getBooleanInput("changed-only");
   const token = core.getInput("token");
   if (token) core.setSecret(token);
-  if (!dryRun && !token) throw new Error("No registry token. Set `token`, or keep `dry-run: true`.");
+  if (!dryRun && !token) throw new Error("No registry token. Set `token`, or set `dry-run: true`.");
 
   const event = readEvent();
   const since = core.getInput("since");

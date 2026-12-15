@@ -29,6 +29,7 @@ jobs:
         uses: ./
         with:
           path: test/modules
+          dry-run: true
       - name: Check result
         env:
           RESULTS: ${{ steps.publish.outputs.results }}
@@ -44,4 +45,5 @@ jobs:
         continue-on-error: true
         with:
           path: test/modules
+          dry-run: true
       - run: test "${{ steps.publish.outcome }}" = "failure"

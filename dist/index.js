@@ -27529,7 +27529,7 @@ async function main() {
   const changedOnly = getBooleanInput("changed-only");
   const token = getInput("token");
   if (token) setSecret(token);
-  if (!dryRun && !token) throw new Error("No registry token. Set `token`, or keep `dry-run: true`.");
+  if (!dryRun && !token) throw new Error("No registry token. Set `token`, or set `dry-run: true`.");
   const event = readEvent();
   const since = getInput("since");
   const base = changedOnly ? baseCommit(since, {

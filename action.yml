@@ -14,9 +14,9 @@ inputs:
     required: false
     default: ""
   dry-run:
-    description: Check the registry without uploading. Set to false to publish.
+    description: Check the registry without uploading.
     required: false
-    default: "true"
+    default: "false"
   changed-only:
     description: Only select modules with files changed since the base commit (PR base, previous push, or `since`). Fails when there is no base commit, e.g. on workflow_dispatch, unless `since` is set.
     required: false

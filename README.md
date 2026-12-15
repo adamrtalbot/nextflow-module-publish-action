@@ -65,7 +65,7 @@ nf-core modules have no namespace, version or license in `meta.yml`. Fill them i
 | --- | --- | --- |
 | `path` | `.` | Module folders, or folders to search, one per line. |
 | `token` | | Registry access token. Required when `dry-run` is false. |
-| `dry-run` | `true` | List what would be published without uploading. |
+| `dry-run` | `false` | List what would be published without uploading. |
 | `changed-only` | `false` | Only publish modules changed since the base commit. |
 | `since` | | Branch or commit SHA to compare against. Defaults to the pull request base or the previous push. |
 | `kind` | | Only publish `Process` or `Workflow` modules. |
