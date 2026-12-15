@@ -21,7 +21,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: adamrtalbot/nextflow-module-publish-action@v0.1.0
+      - uses: adamrtalbot/nextflow-module-publish-action@v0.1
         with:
           path: modules
           token: ${{ secrets.NXF_REGISTRY_TOKEN }}
@@ -45,7 +45,7 @@ nf-core modules have no namespace, version or license in `meta.yml`. Fill them i
       - uses: actions/checkout@v7
       - id: sha
         run: echo "short=${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
-      - uses: adamrtalbot/nextflow-module-publish-action@v0.1.0
+      - uses: adamrtalbot/nextflow-module-publish-action@v0.1
         with:
           path: modules/nf-core
           changed-only: true
