@@ -1,0 +1,2301 @@
+openapi: 3.0.0
+info:
+  title: Nextflow Registry API
+  description: |-
+    Nextflow Registry API
+
+    A REST API for managing Nextflow plugins, modules, and packages, including listing plugins,
+    retrieving plugin metadata, collecting plugin dependencies, and
+    publishing new plugin releases.
+  version: 0.14.0
+tags:
+  - name: Plugins
+  - name: ServiceInfo
+  - name: AuthInfo
+  - name: Packages
+  - name: Modules
+  - name: Pipelines
+paths:
+  /api/v1/auth-info:
+    get:
+      operationId: AuthInfoAPI_getAuthInfo
+      summary: Get authentication info
+      description: Get current user authentication information
+      parameters: []
+      responses:
+        '200':
+          description: The request has succeeded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthInfoResponse'
+        default:
+          description: An unexpected error response.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      tags:
+        - AuthInfo
+  /api/v1/modules:
+    get:
+      operationId: ModulesAPI_searchModules
+      summary: Search modules
+      description: Search modules using natural language query with RAG-based semantic search
+      parameters:
+        - name: query
+          in: query
+          required: true
+          description: Natural language search query
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 500
+          explode: false
+        - name: limit
+          in: query
+          required: false
+          description: Maximum number of results to return
+          schema:
+            type: integer
+            format: int32
+            minimum: 1
+            maximum: 100
+          explode: false
+        - name: kind
+          in: query
+          required: false
+          description: |-
+            Filter results by module kind. When omitted, only Process modules are returned
+            (backward compatible with clients that predate workflow/subworkflow modules). Pass
+            Workflow to return only workflow modules, or Process for the explicit default.
+          schema:
+            $ref: '#/components/schemas/ModuleKind'
+          explode: false
+      responses:
+        '200':
+          description: The request has succeeded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SearchModulesResponse'
+        default:
+          description: An unexpected error response.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      tags:
+        - Modules
+  /api/v1/modules/list:
+    get:
+      operationId: ModulesAPI_listModules
+      summary: List modules with search and pagination
+      description: |-
+        List modules with lexical (non-semantic) search and pagination.
+        Case-insensitive substring match on module name and metadata keywords.
+        Mirrors the plugins listing API (search/page/size).
+      parameters:
+        - name: search
+          in: query
+          required: false
+          description: Search term to filter modules by name and keywords (case-insensitive partial match)
+          schema:
+            type: string
+          explode: false
+        - name: page
+          in: query
+          required: false
+          description: 'Page number for pagination (1-based, default: 1)'
+          schema:
+            type: integer
+            format: int32
+          explode: false
+        - name: size
+          in: query
+          required: false
+          description: 'Number of items per page (default: 20, max: 100)'
+          schema:
+            type: integer
+            format: int32
+          explode: false
+        - name: kind
+          in: query
+          required: false
+          description: |-
+            Filter results by module kind. When omitted, only Process modules are returned
+            (backward compatible with clients that predate workflow/subworkflow modules). Pass
+            Workflow to return only workflow modules, or Process for the explicit default.
+          schema:
+            $ref: '#/components/schemas/ModuleKind'
+          explode: false
+      responses:
+        '200':
+          description: The request has succeeded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ListModulesResponse'
+        default:
+          description: An unexpected error response.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      tags:
+        - Modules
+  /api/v1/modules/{name}:
+    get:
+      operationId: ModulesAPI_getModule
+      summary: Get module
+      description: Get module details with latest release
+      parameters:
+        - name: name
+          in: path
+          required: true
+          description: Module name with namespace prefix (e.g., "nf-core/fastqc")
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The request has succeeded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GetModuleResponse'
+        default:
+          description: An unexpected error response.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      tags:
+        - Modules
+    post:
+      operationId: ModulesAPI_publishModuleRelease
+      summary: Publish module release
+      description: |-
+        Publish new module release (authenticated)
+
+        Publishes a new version of a module. Requires authentication and
+        authorization for the specified scope.
+      parameters:
+        - name: name
+          in: path
+          required: true
+          description: Module name with namespace prefix (e.g., "nf-core/fastqc")
+          schema:
+            type: string
+        - name: authorization
+          in: header
+          required: true
+          schema:
+            type: string
+      responses:
+        '201':
+          description: The request has succeeded and a new resource has been created as a result.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PublishModuleReleaseResponse'
+        default:
+          description: An unexpected error response.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      tags:
+        - Modules
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PublishModuleReleaseRequest'
+  /api/v1/modules/{name}/releases:
+    get:
+      operationId: ModulesAPI_listModuleReleases
+      summary: List module releases
+      description: List all releases for a module
+      parameters:
+        - name: name
+          in: path
+          required: true
+          description: Module name with namespace prefix (e.g., "nf-core/fastqc")
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The request has succeeded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ListModuleReleasesResponse'
+        default:
+          description: An unexpected error response.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      tags:
+        - Modules
+  /api/v1/modules/{name}/{version}:
+    get:
+      operationId: ModulesAPI_getModuleRelease
+      summary: Get module release
+      description: Get specific module release metadata
+      parameters:
+        - name: name
+          in: path
+          required: true
+          description: Module name with namespace prefix (e.g., "nf-core/fastqc")
+          schema:
+            type: string
+        - name: version
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The request has succeeded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GetModuleReleaseResponse'
+        default:
+          description: An unexpected error response.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      tags:
+        - Modules
+  /api/v1/modules/{name}/{version}/download:
+    get:
+      operationId: ModulesAPI_downloadModuleRelease
+      summary: Download module release
+      description: |-
+        Download module release
+
+        Downloads the tar.gz bundle for a specific module version.
+        The checksum is provided in the X-NF-Module-Checksum response header.
+      parameters:
+        - name: name
+          in: path
+          required: true
+          description: Module name with namespace prefix (e.g., "nf-core/fastqc")
+          schema:
+            type: string
+        - name: version
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The request has succeeded.
+          headers:
+            content-disposition:
+              required: true
+              schema:
+                type: string
+            X-NF-Module-Checksum:
+              required: true
+              schema:
+                type: string
+          content:
+            application/gzip:
+              schema:
+                type: string
+                format: binary
+        default:
+          description: An unexpected error response.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      tags:
+        - Modules
+  /api/v1/pipelines:
+    get:
+      operationId: PipelinesAPI_listPipelines
+      summary: List pipelines
+      description: |-
+        List pipelines with lexical search and pagination.
+
+        Case-insensitive substring match on pipeline name and metadata keywords. Mirrors
+        `GET /api/v1/modules/list`.
+      parameters:
+        - name: search
+          in: query
+          required: false
+          description: Search term to filter pipelines by name and keywords (case-insensitive partial match)
+          schema:
+            type: string
+          explode: false
+        - name: page
+          in: query
+          required: false
+          description: 'Page number for pagination (1-based, default: 1)'
+          schema:
+            type: integer
+            format: int32
+          explode: false
+        - name: size
+          in: query
+          required: false
+          description: Number of items per page (by default 20, at most 100; both configurable)
+          schema:
+            type: integer
+            format: int32
+          explode: false
+      responses:
+        '200':
+          description: The request has succeeded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ListPipelinesResponse'
+        default:
+          description: An unexpected error response.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      tags:
+        - Pipelines
+  /api/v1/pipelines/{name}:
+    get:
+      operationId: PipelinesAPI_getPipeline
+      summary: Get pipeline
+      description: |-
+        Get a pipeline with its latest published release.
+
+        A revoked pipeline is still returned, with `revoked: true`; only a revoked namespace answers
+        410 Gone.
+      parameters:
+        - name: name
+          in: path
+          required: true
+          description: Pipeline name with namespace prefix (e.g., "nf-core/rnaseq")
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The request has succeeded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GetPipelineResponse'
+        default:
+          description: An unexpected error response.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      tags:
+        - Pipelines
+  /api/v1/pipelines/{name}/releases:
+    get:
+      operationId: PipelinesAPI_listPipelineReleases
+      summary: List pipeline releases
+      description: List the published releases of a pipeline, newest first.
+      parameters:
+        - name: name
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The request has succeeded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ListPipelineReleasesResponse'
+        default:
+          description: An unexpected error response.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      tags:
+        - Pipelines
+  /api/v1/pipelines/{name}/{version}:
+    get:
+      operationId: PipelinesAPI_getPipelineRelease
+      summary: Get pipeline release
+      description: |-
+        Get one release with its documentation and launch configurations.
+
+        A revoked release, or any release of a revoked pipeline, answers 410 Gone: it can no longer be run.
+      parameters:
+        - name: name
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: version
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The request has succeeded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GetPipelineReleaseResponse'
+        default:
+          description: An unexpected error response.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      tags:
+        - Pipelines
+  /api/v1/plugins:
+    get:
+      operationId: PluginsAPI_listPlugins
+      summary: List plugins with search and pagination
+      description: List plugins in the registry with optional search and pagination
+      parameters:
+        - name: search
+          in: query
+          required: false
+          description: Search term to filter plugins by ID (case-insensitive partial match)
+          schema:
+            type: string
+          explode: false
+        - name: page
+          in: query
+          required: false
+          description: 'Page number for pagination (1-based, default: 1)'
+          schema:
+            type: integer
+            format: int32
+          explode: false
+        - name: size
+          in: query
+          required: false
+          description: 'Number of items per page (default: 20, max: 100)'
+          schema:
+            type: integer
+            format: int32
+          explode: false
+      responses:
+        '200':
+          description: The request has succeeded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ListPluginsResponse'
+        default:
+          description: An unexpected error response.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      tags:
+        - Plugins
+  /api/v1/plugins/dependencies:
+    get:
+      operationId: PluginsAPI_listDependencies
+      summary: List plugin dependencies
+      description: Collect plugin information for dependency resolution
+      parameters:
+        - name: nextflowVersion
+          in: query
+          required: false
+          description: Nextflow version requesting the plugins
+          schema:
+            type: string
+          explode: false
+        - name: plugins
+          in: query
+          required: true
+          description: Comma-separated list of plugins with optional versions (e.g., "nf-amazon@1.0.0,nf-google")
+          schema:
+            type: string
+          explode: false
+        - name: status
+          in: query
+          required: false
+          description: |-
+            Comma-separated list of release statuses to include.
+            Valid values: PUBLISHED, REVOKED, DRAFT
+            Default: PUBLISHED (only published releases)
+            Examples: "PUBLISHED", "PUBLISHED,REVOKED"
+          schema:
+            type: string
+          explode: false
+      responses:
+        '200':
+          description: The request has succeeded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ListDependenciesResponse'
+        default:
+          description: An unexpected error response.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      tags:
+        - Plugins
+  /api/v1/plugins/release:
+    post:
+      operationId: PluginsAPI_createRelease
+      summary: Initiate the Plugin publishing process creating a new release in draft status
+      description: 'Create a draft plugin release (Step 1: metadata only)'
+      parameters: []
+      responses:
+        '200':
+          description: The request has succeeded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CreatePluginReleaseResponse'
+        default:
+          description: An unexpected error response.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      tags:
+        - Plugins
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreatePluginReleaseRequest'
+  /api/v1/plugins/release/{releaseId}/upload:
+    post:
+      operationId: PluginsAPI_uploadArtifact
+      summary: Upload plugin artifact and finalize release
+      description: 'Upload plugin artifact (Step 2: complete the release)'
+      parameters:
+        - name: releaseId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        '200':
+          description: The request has succeeded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UploadPluginReleaseResponse'
+        default:
+          description: An unexpected error response.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      tags:
+        - Plugins
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                payload:
+                  type: string
+                  format: binary
+              required:
+                - payload
+  /api/v1/plugins/{pluginId}:
+    get:
+      operationId: PluginsAPI_getPlugin
+      summary: Get plugin details
+      description: Get plugin details and releases
+      parameters:
+        - name: pluginId
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/PluginId'
+      responses:
+        '200':
+          description: The request has succeeded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GetPluginResponse'
+        default:
+          description: An unexpected error response.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      tags:
+        - Plugins
+  /api/v1/plugins/{pluginId}/{version}:
+    get:
+      operationId: PluginsAPI_getRelease
+      summary: Get specific plugin release
+      description: Get specific plugin release
+      parameters:
+        - name: pluginId
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/PluginId'
+        - name: version
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/PluginVersion'
+      responses:
+        '200':
+          description: The request has succeeded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GetPluginReleaseResponse'
+        default:
+          description: An unexpected error response.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      tags:
+        - Plugins
+  /api/v1/plugins/{pluginId}/{version}/download/{fileName}:
+    get:
+      operationId: PluginsAPI_downloadWithFilename
+      summary: Download plugin release with filename
+      description: |-
+        Download a specific plugin release with authentication handling for Docker registries and direct redirect for other URLs.
+
+        Returns:
+        - 302: Redirect to download URL (for published releases)
+        - 404: Plugin release not found
+        - 410: Plugin release has been revoked and is no longer available
+      parameters:
+        - name: pluginId
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/PluginId'
+        - name: version
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/PluginVersion'
+        - name: fileName
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '204':
+          description: 'There is no content to send for this request, but the headers may be useful. '
+        '302':
+          description: Redirection
+          headers:
+            location:
+              required: true
+              description: URL where the plugin artifact can be downloaded
+              schema:
+                type: string
+        '404':
+          description: The server cannot find the requested resource.
+        '410':
+          description: Client error
+      tags:
+        - Plugins
+  /api/v1/service-info:
+    get:
+      operationId: ServiceInfoAPI_getServiceInfo
+      summary: Get service information
+      description: Get service information
+      parameters: []
+      responses:
+        '200':
+          description: The request has succeeded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ServiceInfoResponse'
+        default:
+          description: An unexpected error response.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      tags:
+        - ServiceInfo
+  /internal/packages:
+    get:
+      operationId: PackagesAPI_searchPackages
+      summary: Search packages with natural language
+      description: Search packages with natural language queries using RAG-based semantic search
+      parameters:
+        - name: query
+          in: query
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 500
+          explode: false
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int32
+            minimum: 1
+            maximum: 100
+            default: 20
+          explode: false
+        - name: family
+          in: query
+          required: false
+          schema:
+            type: string
+          explode: false
+      responses:
+        '200':
+          description: The request has succeeded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SearchPackagesResponse'
+        default:
+          description: An unexpected error response.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      tags:
+        - Packages
+  /internal/packages/{family}/{channel}/{name}:
+    get:
+      operationId: PackagesAPI_getPackageByName
+      summary: Get package by name
+      description: Get package by family, channel, and name
+      parameters:
+        - name: family
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: channel
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: name
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The request has succeeded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GetPackageResponse'
+        default:
+          description: An unexpected error response.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      tags:
+        - Packages
+components:
+  schemas:
+    AuthInfo:
+      type: object
+      required:
+        - name
+        - roles
+      properties:
+        name:
+          type: string
+          example: john.doe
+          description: Username
+        roles:
+          type: array
+          items:
+            type: string
+          example:
+            - ROLE_USER
+            - ROLE_ADMIN
+          description: User roles
+      example:
+        name: john.doe
+        roles:
+          - ROLE_USER
+          - ROLE_ADMIN
+      description: Authentication information for the current user
+    AuthInfoResponse:
+      type: object
+      required:
+        - authInfo
+      properties:
+        authInfo:
+          $ref: '#/components/schemas/AuthInfo'
+    CreatePluginReleaseRequest:
+      type: object
+      required:
+        - id
+        - version
+        - checksum
+        - provider
+      properties:
+        id:
+          allOf:
+            - $ref: '#/components/schemas/PluginId'
+          example: nf-amazon
+          description: Plugin identifier
+        version:
+          allOf:
+            - $ref: '#/components/schemas/PluginVersion'
+          example: 1.0.0
+          description: Plugin version
+        checksum:
+          type: string
+          example: sha512:a665a45920422f9d417e4867efdc4fb8a04a1f3fff1fa07e998e86f7f7a27ae3
+          maxLength: 135
+          description: SHA-512 checksum of the plugin binary in format sha512:<hex_value>
+        provider:
+          type: string
+          example: nextflow-io
+          maxLength: 255
+          description: Plugin provider for authorization validation
+        spec:
+          type: string
+          example: '{"types":[{"name":"MyType","properties":[{"name":"value","type":"string"}]}]}'
+          maxLength: 1048576
+          description: Optional JSON spec as string containing plugin schema objects
+        description:
+          type: string
+          example: |-
+            ## Summary
+
+            Nextflow plugin for Amazon Web Services (AWS)...
+
+            ## Get Started
+
+            Add to your nextflow.config...
+
+            ## Examples
+
+            ```groovy
+            aws { region = 'us-east-1' }
+            ```
+          maxLength: 51200
+          description: |-
+            Plugin release description in Markdown format.
+            Must contain Summary, Get Started, and Examples sections.
+            Maximum size: 50KB (51200 bytes).
+      example:
+        id: nf-amazon
+        version: 1.0.0
+        checksum: sha512:a665a45920422f9d417e4867efdc4fb8a04a1f3fff1fa07e998e86f7f7a27ae3
+        provider: nextflow-io
+        spec: '{"types":[{"name":"MyType","properties":[{"name":"value","type":"string"}]}]}'
+      description: Request for creating a draft plugin release
+    CreatePluginReleaseResponse:
+      type: object
+      required:
+        - releaseId
+        - pluginRelease
+      properties:
+        releaseId:
+          type: integer
+          format: int64
+          example: 12345
+          description: Release ID to use for uploading the artifact
+        pluginRelease:
+          allOf:
+            - $ref: '#/components/schemas/PluginRelease'
+          description: Draft plugin release metadata
+      example:
+        releaseId: 12345
+        pluginRelease:
+          version: 1.0.0
+          url: ''
+          date: 2023-03-15T10:30:00Z
+          sha512sum: a665a45920422f9d417e4867efdc4fb8a04a1f3fff1fa07e998e86f7f7a27ae3
+          requires: '>=22.10.0'
+          dependsOn: []
+          downloadCount: 0
+          downloadGhCount: 0
+          status: DRAFT
+      description: Response for draft plugin release creation (metadata only)
+    Error:
+      type: object
+      required:
+        - message
+      properties:
+        message:
+          type: string
+          example: Plugin not found
+          description: Error message
+        code:
+          type: string
+          example: PLUGIN_NOT_FOUND
+          description: Error code
+      example:
+        message: Plugin not found
+        code: PLUGIN_NOT_FOUND
+      description: Error response
+    GetModuleReleaseResponse:
+      type: object
+      required:
+        - release
+      properties:
+        release:
+          $ref: '#/components/schemas/ModuleRelease'
+      description: Get module release response
+    GetModuleResponse:
+      type: object
+      required:
+        - module
+      properties:
+        module:
+          $ref: '#/components/schemas/Module'
+      description: Get module response
+    GetPackageResponse:
+      type: object
+      required:
+        - family
+        - channel
+        - name
+        - latestVersion
+        - platforms
+        - revoked
+      properties:
+        family:
+          type: string
+        channel:
+          type: string
+        name:
+          type: string
+        description:
+          type: string
+        latestVersion:
+          type: string
+        platforms:
+          type: array
+          items:
+            type: string
+        revoked:
+          type: boolean
+      description: Response model for retrieving a single package
+    GetPipelineReleaseResponse:
+      type: object
+      required:
+        - release
+      properties:
+        release:
+          $ref: '#/components/schemas/PipelineRelease'
+    GetPipelineResponse:
+      type: object
+      required:
+        - pipeline
+      properties:
+        pipeline:
+          $ref: '#/components/schemas/Pipeline'
+    GetPluginReleaseResponse:
+      type: object
+      required:
+        - pluginRelease
+      properties:
+        pluginRelease:
+          $ref: '#/components/schemas/PluginRelease'
+    GetPluginResponse:
+      type: object
+      required:
+        - plugin
+      properties:
+        plugin:
+          $ref: '#/components/schemas/Plugin'
+    ListDependenciesResponse:
+      type: object
+      required:
+        - plugins
+      properties:
+        plugins:
+          type: array
+          items:
+            $ref: '#/components/schemas/PluginDependency'
+          minItems: 0
+          description: List of resolved plugins with their releases. Returns empty list when no plugins match.
+      example:
+        plugins:
+          - id: nf-amazon
+            projectUrl: https://github.com/nextflow-io/nf-amazon
+            provider: Seqera
+            releases:
+              - version: 1.0.0
+                url: https://github.com/nextflow-io/nf-amazon/releases/download/1.0.0/nf-amazon-1.0.0.jar
+                date: 2023-03-15T10:30:00Z
+                sha512sum: a665a45920422f9d417e4867efdc4fb8a04a1f3fff1fa07e998e86f7f7a27ae3
+                requires: '>=22.10.0'
+                dependsOn: []
+                status: PUBLISHED
+      description: Response containing collected plugin information for dependency resolution
+    ListModuleReleasesResponse:
+      type: object
+      required:
+        - releases
+      properties:
+        releases:
+          type: array
+          items:
+            $ref: '#/components/schemas/ModuleRelease'
+          description: List of releases sorted by creation date (newest first)
+      example:
+        releases:
+          - id: 01HX7Y8Z9ABC
+            version: 1.0.0
+            checksum: sha256:a3b5c7d9e1f234567890abcdef1234567890abcdef1234567890abcdef123456
+            size: 52480
+            status: PUBLISHED
+            downloadCount: 500
+            url: https://public.cr.seqera.io/v2/nextflow/module/nf-core/fastqc/blobs/sha256:a3b5c7d9e1f234567890abcdef1234567890abcdef1234567890abcdef123456
+            createdAt: 2025-01-15T10:30:00Z
+      description: List of module releases response
+    ListModulesResponse:
+      type: object
+      required:
+        - modules
+      properties:
+        modules:
+          type: array
+          items:
+            $ref: '#/components/schemas/Module'
+          description: List of modules in the current page
+        totalSize:
+          type: integer
+          format: int64
+          example: 25
+          description: Total number of elements (only present when pagination is used)
+        number:
+          type: integer
+          format: int32
+          example: 0
+          description: Current page number (0-based, only present when pagination is used)
+        numberOfElements:
+          type: integer
+          format: int32
+          example: 3
+          description: Number of elements in current page (only present when pagination is used)
+        size:
+          type: integer
+          format: int32
+          example: 20
+          description: Size of each page (only present when pagination is used)
+        totalPages:
+          type: integer
+          format: int32
+          example: 2
+          description: Total number of pages (only present when pagination is used)
+        first:
+          type: boolean
+          example: true
+          description: Whether this is the first page (only present when pagination is used)
+        last:
+          type: boolean
+          example: false
+          description: Whether this is the last page (only present when pagination is used)
+      description: Response for the paginated lexical modules listing. Mirrors ListPluginsResponse.
+    ListPipelineReleasesResponse:
+      type: object
+      required:
+        - releases
+      properties:
+        releases:
+          type: array
+          items:
+            $ref: '#/components/schemas/PipelineReleaseSummary'
+    ListPipelinesResponse:
+      type: object
+      required:
+        - pipelines
+      properties:
+        pipelines:
+          type: array
+          items:
+            $ref: '#/components/schemas/PipelineSummary'
+          description: List of pipelines in the current page
+        totalSize:
+          type: integer
+          format: int64
+          example: 128
+          description: Total number of elements (only present when pagination is used)
+        number:
+          type: integer
+          format: int32
+          example: 0
+          description: Current page number (0-based, only present when pagination is used)
+        numberOfElements:
+          type: integer
+          format: int32
+          example: 20
+          description: Number of elements in current page (only present when pagination is used)
+        size:
+          type: integer
+          format: int32
+          example: 20
+          description: Size of each page (only present when pagination is used)
+        totalPages:
+          type: integer
+          format: int32
+          example: 7
+          description: Total number of pages (only present when pagination is used)
+        first:
+          type: boolean
+          example: true
+          description: Whether this is the first page (only present when pagination is used)
+        last:
+          type: boolean
+          example: false
+          description: Whether this is the last page (only present when pagination is used)
+      description: Paginated pipelines listing. Mirrors ListModulesResponse.
+    ListPluginsResponse:
+      type: object
+      required:
+        - plugins
+      properties:
+        plugins:
+          type: array
+          items:
+            $ref: '#/components/schemas/PluginMeta'
+          description: List of plugin metadata
+        totalSize:
+          type: integer
+          format: int64
+          example: 25
+          description: Total number of elements (only present when pagination is used)
+        number:
+          type: integer
+          format: int32
+          example: 0
+          description: Current page number (0-based, only present when pagination is used)
+        numberOfElements:
+          type: integer
+          format: int32
+          example: 3
+          description: Number of elements in current page (only present when pagination is used)
+        size:
+          type: integer
+          format: int32
+          example: 20
+          description: Size of each page (only present when pagination is used)
+        totalPages:
+          type: integer
+          format: int32
+          example: 2
+          description: Total number of pages (only present when pagination is used)
+        first:
+          type: boolean
+          example: true
+          description: Whether this is the first page (only present when pagination is used)
+        last:
+          type: boolean
+          example: false
+          description: Whether this is the last page (only present when pagination is used)
+      example:
+        plugins:
+          - id: nf-amazon
+            downloadCount: 1250
+            downloadGhCount: 850
+          - id: nf-google
+            downloadCount: 890
+            downloadGhCount: 620
+          - id: nf-tower
+            downloadCount: 620
+            downloadGhCount: 410
+        totalSize: 25
+        number: 0
+        numberOfElements: 3
+        size: 20
+        totalPages: 2
+        first: true
+        last: false
+      description: Response containing list of plugins
+    Module:
+      type: object
+      required:
+        - id
+        - name
+        - repositoryPath
+        - commitId
+        - revoked
+        - description
+        - downloadCount
+        - latest
+        - createdAt
+        - updatedAt
+      properties:
+        id:
+          type: integer
+          format: int64
+          example: 42
+          description: Unique module identifier (TSID)
+        name:
+          type: string
+          example: nf-core/fastqc
+          description: Module name with namespace prefix
+        repositoryPath:
+          type: string
+          example: modules/nf-core/fastqc
+          description: Full repository path
+        commitId:
+          type: string
+          example: abc123def456789012345678901234567890abcd
+          minLength: 40
+          maxLength: 40
+          description: GitHub commit SHA (40 characters)
+        revoked:
+          type: boolean
+          example: false
+          description: Whether the module has been revoked
+        description:
+          type: string
+          example: Quality control for high throughput sequence data
+          description: Module capability summary
+        downloadCount:
+          type: integer
+          format: int64
+          example: 1234
+          description: Total downloads across all releases
+        latest:
+          allOf:
+            - $ref: '#/components/schemas/ModuleRelease'
+          description: Latest published release
+        createdAt:
+          type: string
+          format: date-time
+          description: First import timestamp
+        updatedAt:
+          type: string
+          format: date-time
+          description: Last update timestamp
+        kind:
+          allOf:
+            - $ref: '#/components/schemas/ModuleKind'
+          example: Workflow
+          description: Module kind discriminator (defaults to Process when absent)
+      example:
+        id: 42
+        name: nf-core/fastqc
+        repositoryPath: modules/nf-core/fastqc
+        commitId: abc123def456789012345678901234567890abcd
+        revoked: false
+        description: Quality control for high throughput sequence data
+        downloadCount: 1234
+        latest:
+          id: 01HX7Y8Z9ABC
+          version: 1.0.0
+          checksum: sha256:a3b5c7d9e1f234567890abcdef1234567890abcdef1234567890abcdef123456
+          size: 52480
+          status: PUBLISHED
+          downloadCount: 500
+          url: https://plugins.nextflow.io/api/v1/modules/nf-core/fastqc/1.0.0/download
+          createdAt: 2025-01-15T10:30:00Z
+        createdAt: 2023-03-15T10:30:00Z
+        updatedAt: 2025-01-15T10:30:00Z
+      description: |-
+        Module information (public API model)
+        Similar to Plugin model structure with latest release and download count
+    ModuleChannel:
+      type: object
+      required:
+        - items
+        - tuple
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ModuleChannelItem'
+          description: Channel items
+        tuple:
+          type: boolean
+          example: true
+          description: Whether this is a tuple channel
+      description: |-
+        Module channel (input or output)
+        Represents a Nextflow channel that can be a tuple or single-element
+    ModuleChannelItem:
+      type: object
+      required:
+        - name
+        - type
+        - description
+      properties:
+        name:
+          type: string
+          example: reads
+          description: Item name (e.g., "meta", "reads", "*.bam")
+        type:
+          type: string
+          example: file
+          description: Item type (map, file, directory, string, integer, float, boolean, list)
+        description:
+          type: string
+          example: List of input FastQ files
+          description: Item description
+        pattern:
+          type: string
+          example: '*.fastq.gz'
+          description: File pattern (e.g., "*.bam", "*.{bam,cram}")
+        enum:
+          type: array
+          items:
+            type: string
+          example:
+            - bam
+            - cram
+            - sam
+          description: Enum values (if type is enum-like)
+        ontologies:
+          type: array
+          items:
+            $ref: '#/components/schemas/ModuleOntology'
+          description: Ontology references (e.g., EDAM)
+      description: Individual item within a module channel
+    ModuleKind:
+      type: string
+      enum:
+        - Process
+        - Workflow
+      description: |-
+        Module kind discriminator.
+
+        A module is either a standalone process or a standalone (sub)workflow. The kind is
+        declared in meta.yml and is immutable across a module's versions.
+    ModuleMetadata:
+      type: object
+      properties:
+        kind:
+          allOf:
+            - $ref: '#/components/schemas/ModuleKind'
+          example: Workflow
+          description: Module kind discriminator (defaults to Process when absent).
+        requires:
+          allOf:
+            - $ref: '#/components/schemas/ModuleRequires'
+          description: Transitive requirements (e.g. dependent modules for a workflow module).
+        description:
+          type: string
+          example: FastQC quality control for sequencing data
+          maxLength: 10000
+          description: Module description
+        keywords:
+          type: array
+          items:
+            type: string
+          example:
+            - quality-control
+            - fastqc
+            - qc
+          maxItems: 50
+          description: Module keywords for categorization
+        components:
+          type: array
+          items:
+            type: string
+          example:
+            - main
+          description: Module components
+        authors:
+          type: array
+          items:
+            type: string
+          example:
+            - '@author1'
+            - '@author2'
+          description: Module authors (GitHub handles)
+        maintainers:
+          type: array
+          items:
+            type: string
+          example:
+            - '@maintainer1'
+          description: Module maintainers (GitHub handles)
+        input:
+          type: array
+          items:
+            $ref: '#/components/schemas/ModuleChannel'
+          maxItems: 100
+          description: Module input channels
+        output:
+          type: object
+          additionalProperties:
+            $ref: '#/components/schemas/ModuleChannel'
+          description: Module output channels (keyed by channel name)
+        tools:
+          type: array
+          items:
+            $ref: '#/components/schemas/ModuleTool'
+          maxItems: 20
+          description: Tools used by this module
+        mainScriptPath:
+          type: string
+          example: modules/nf-core/fastqc/main.nf
+          description: Path to main.nf script
+        componentName:
+          type: string
+          example: RIKER_MULTI
+          description: |-
+            Name of the module's callable component, parsed from the module's
+            main.nf `process NAME { … }` declaration.
+      description: Module metadata from meta.yml
+    ModuleOntology:
+      type: object
+      required:
+        - name
+        - uri
+      properties:
+        name:
+          type: string
+          example: edam
+          description: Ontology name (e.g., "edam", "ncit")
+        uri:
+          type: string
+          example: http://edamontology.org/format_1930
+          description: Ontology URI
+      description: Ontology reference for module channel items
+    ModuleRelease:
+      type: object
+      required:
+        - id
+        - version
+        - checksum
+        - status
+        - downloadCount
+        - createdAt
+      properties:
+        id:
+          type: string
+          example: 01HX7Y8Z9ABC
+          description: Release unique identifier (TSID)
+        version:
+          type: string
+          example: 1.0.0
+          description: Semantic version (e.g., "1.0.0") or import version ("0.0.0-abc1234")
+        description:
+          type: string
+          example: Quality control for high throughput sequence data
+          maxLength: 51200
+          description: Release description (README.md content from bundle)
+        checksum:
+          type: string
+          example: sha256:a3b5c7d9e1f234567890abcdef1234567890abcdef1234567890abcdef123456
+          pattern: ^sha256:[a-f0-9]{64}$
+          description: SHA-256 checksum of the tar.gz bundle with 'sha256:' prefix
+        size:
+          type: integer
+          format: int64
+          example: 52480
+          description: Compressed bundle size in bytes
+        status:
+          allOf:
+            - $ref: '#/components/schemas/ModuleReleaseStatus'
+          description: Release status
+        downloadCount:
+          type: integer
+          format: int64
+          example: 1234
+          description: Total download count
+        url:
+          type: string
+          example: https://public.cr.seqera.io/v2/nextflow/module/nf-core/fastqc/blobs/sha256:a3b5c7d9e1f234567890abcdef1234567890abcdef1234567890abcdef123456
+          description: OCI registry blob URL for the bundle (e.g., public.cr.seqera.io/v2/nextflow/module/{name}/blobs/sha256:{checksum})
+        metadata:
+          allOf:
+            - $ref: '#/components/schemas/ModuleMetadata'
+          description: Version-specific metadata from meta.yml
+        createdAt:
+          type: string
+          format: date-time
+          description: Release creation timestamp
+      example:
+        id: 01HX7Y8Z9ABC
+        version: 1.0.0
+        description: Quality control for high throughput sequence data
+        checksum: sha256:a3b5c7d9e1f234567890abcdef1234567890abcdef1234567890abcdef123456
+        size: 52480
+        status: PUBLISHED
+        downloadCount: 1234
+        createdAt: 2025-01-15T10:30:00Z
+      description: A specific version of a module with its binary bundle reference
+    ModuleReleaseStatus:
+      type: string
+      enum:
+        - PUBLISHED
+        - REVOKED
+      description: Module release status (modules use simpler lifecycle than plugins - no DRAFT state)
+    ModuleRequires:
+      type: object
+      properties:
+        modules:
+          type: array
+          items:
+            type: string
+          example:
+            - nf-core/star/align@>=1.0.0
+            - nf-core/samtools/sort@>=1.2.0,<2.0.0
+          description: |-
+            Transitive module dependencies as `scope/name@<version-or-constraint>` references.
+
+            Each entry is either an exact semver (`MAJOR.MINOR.PATCH[-prerelease]`, including the
+            git-sha form `0.0.0-<sha>`) or a version constraint (`>=`/`<=`/`>`/`<`/`=`, optionally
+            comma-separated ranges). The registry validates well-formedness only; version resolution
+            and conflict flattening are performed Nextflow-side.
+      description: Transitive requirements declared by a module in meta.yml.
+    ModuleSearchResult:
+      type: object
+      required:
+        - id
+        - name
+        - repositoryPath
+        - revoked
+        - relevanceScore
+      properties:
+        id:
+          type: integer
+          format: int64
+          example: 42
+          description: Module unique identifier (TSID)
+        name:
+          type: string
+          example: nf-core/fastqc
+          description: Module name with namespace prefix
+        repositoryPath:
+          type: string
+          example: modules/nf-core/fastqc
+          description: Full repository path
+        description:
+          type: string
+          example: FastQC quality control for sequencing data
+          description: Module description (from metadata)
+        revoked:
+          type: boolean
+          example: false
+          description: Whether module is revoked
+        relevanceScore:
+          type: number
+          format: float
+          example: 0.92
+          minimum: 0
+          maximum: 1
+          description: |-
+            Relevance score based on cosine similarity (0.0 to 1.0)
+            Higher scores indicate better matches
+        tools:
+          type: array
+          items:
+            type: string
+          example:
+            - fastqc
+          description: List of tool names used by this module
+        keywords:
+          type: array
+          items:
+            type: string
+          example:
+            - quality-control
+            - fastqc
+            - qc
+          description: Module keywords
+        kind:
+          allOf:
+            - $ref: '#/components/schemas/ModuleKind'
+          example: Workflow
+          description: Module kind discriminator (defaults to Process when absent)
+      description: Individual search result with relevance score
+    ModuleTool:
+      type: object
+      required:
+        - name
+      properties:
+        name:
+          type: string
+          example: fastqc
+          description: Tool name
+        description:
+          type: string
+          example: A quality control tool for high throughput sequence data
+          description: |-
+            Tool description from meta.yml. Free-text prose typically describing what
+            the tool does. Rendered alongside name / homepage on the module page.
+        version:
+          type: string
+          example: 0.11.9
+          description: Tool version
+        homepage:
+          type: string
+          format: uri
+          example: https://www.bioinformatics.babraham.ac.uk/projects/fastqc/
+          description: Tool homepage URL
+        documentation:
+          type: string
+          format: uri
+          example: https://www.bioinformatics.babraham.ac.uk/projects/fastqc/Help/
+          description: Tool documentation URL
+      description: Tool used by module
+    PackageSearchResult:
+      type: object
+      required:
+        - family
+        - channel
+        - name
+        - latestVersion
+        - platforms
+        - revoked
+        - relevanceScore
+      properties:
+        family:
+          type: string
+        channel:
+          type: string
+        name:
+          type: string
+        description:
+          type: string
+        latestVersion:
+          type: string
+        platforms:
+          type: array
+          items:
+            type: string
+        revoked:
+          type: boolean
+        relevanceScore:
+          type: number
+          format: double
+      description: Individual search result with package details and relevance scoring
+    Pipeline:
+      type: object
+      required:
+        - name
+        - repositoryUrl
+        - workflowPath
+        - revoked
+        - createdAt
+        - updatedAt
+      properties:
+        name:
+          type: string
+          example: nf-core/rnaseq
+        namespace:
+          type: string
+          example: nf-core
+        repositoryUrl:
+          type: string
+          example: https://github.com/nf-core/rnaseq
+        workflowPath:
+          type: string
+          example: main.nf
+        entryName:
+          type: string
+        revoked:
+          type: boolean
+          example: false
+          description: Whether the pipeline has been revoked. Its releases can no longer be run.
+        metadata:
+          $ref: '#/components/schemas/PipelineMetadata'
+        latest:
+          allOf:
+            - $ref: '#/components/schemas/PipelineRelease'
+          description: |-
+            The most recent published release, with its launch configurations, absent when the pipeline
+            has none.
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+      description: A pipeline with its latest published release.
+    PipelineLaunchConfig:
+      type: object
+      required:
+        - name
+        - isDefault
+      properties:
+        name:
+          type: string
+          example: test
+        description:
+          type: string
+        isDefault:
+          type: boolean
+          description: Whether this configuration is the release's default. At most one per release.
+        profiles:
+          type: array
+          items:
+            type: string
+          example:
+            - docker
+            - test
+          description: Nextflow config profiles, as passed to `-profile`.
+        params:
+          type: object
+          additionalProperties: {}
+          description: Pipeline parameters, as a params file would carry.
+        configText:
+          type: string
+          description: Additional Nextflow configuration.
+      description: |-
+        A named launch configuration attached to a pipeline release.
+
+        The payload accepts only `profiles`, `params` and `configText`. Any other key is rejected,
+        so a stored configuration always has the documented shape.
+    PipelineMetadata:
+      type: object
+      properties:
+        description:
+          type: string
+          example: RNA sequencing analysis pipeline
+        websiteUrl:
+          type: string
+          format: uri
+          example: https://nf-co.re/rnaseq
+        docsUrl:
+          type: string
+          format: uri
+          example: https://nf-co.re/rnaseq
+        keywords:
+          type: array
+          items:
+            type: string
+          description: |-
+            Free-text keywords. GitHub repository topics land here on import, and a publisher may edit
+            them. Clicking one on a pipeline page searches the catalog for it.
+      description: Searchable pipeline metadata.
+    PipelineRelease:
+      type: object
+      required:
+        - version
+        - gitRevision
+        - contentHash
+        - status
+        - createdAt
+      properties:
+        version:
+          type: string
+          example: 1.0.1
+        gitRevision:
+          type: string
+          example: 3.18.0
+        commitId:
+          type: string
+        contentHash:
+          type: string
+          description: |-
+            SHA-256 over the Git revision, its commit and the launch configuration. Unique within the pipeline: a
+            release that repeats an existing one exactly is refused at publish time.
+        status:
+          $ref: '#/components/schemas/PipelineReleaseStatus'
+        readme:
+          type: string
+        schema:
+          type: object
+          additionalProperties: {}
+        configs:
+          type: array
+          items:
+            $ref: '#/components/schemas/PipelineLaunchConfig'
+        createdAt:
+          type: string
+          format: date-time
+      description: |-
+        A published pipeline release.
+
+        Carries two identifiers. `version` is the registry's own semantic version and is unique within
+        the pipeline. `gitRevision` is the tag or commit in the upstream repository. Several
+        releases may name the same `gitRevision`, which is how a launch configuration is corrected
+        without changing what an earlier pin resolved to.
+    PipelineReleaseStatus:
+      type: string
+      enum:
+        - PUBLISHED
+        - REVOKED
+    PipelineReleaseSummary:
+      type: object
+      required:
+        - version
+        - gitRevision
+        - status
+        - createdAt
+      properties:
+        version:
+          type: string
+          example: 1.0.1
+        gitRevision:
+          type: string
+          example: 3.18.0
+        commitId:
+          type: string
+        status:
+          $ref: '#/components/schemas/PipelineReleaseStatus'
+        createdAt:
+          type: string
+          format: date-time
+      description: A pipeline release without its documentation, for listings.
+    PipelineSummary:
+      type: object
+      required:
+        - name
+        - repositoryUrl
+        - workflowPath
+      properties:
+        name:
+          type: string
+          example: nf-core/rnaseq
+        namespace:
+          type: string
+          example: nf-core
+        repositoryUrl:
+          type: string
+          example: https://github.com/nf-core/rnaseq
+        workflowPath:
+          type: string
+          example: main.nf
+        entryName:
+          type: string
+        latestVersion:
+          type: string
+          example: 3.18.0
+          description: The most recent published version, absent when the pipeline has none.
+        metadata:
+          $ref: '#/components/schemas/PipelineMetadata'
+      description: A pipeline in a listing.
+    Plugin:
+      type: object
+      required:
+        - id
+        - downloadCount
+        - downloadGhCount
+        - releases
+      properties:
+        id:
+          allOf:
+            - $ref: '#/components/schemas/PluginId'
+          example: nf-amazon
+          description: Plugin identifier
+        projectUrl:
+          type: string
+          example: https://github.com/nextflow-io/nf-amazon
+          description: Project URL (repository, documentation, etc.)
+        provider:
+          type: string
+          example: Seqera
+          description: Provider/organization of the plugin
+        description:
+          type: string
+          example: Nextflow plugin for Amazon Web Services (AWS)
+          description: Plugin description
+        downloadCount:
+          type: integer
+          format: int64
+          example: 1250
+          description: Total number of downloads for this plugin across all releases
+        downloadGhCount:
+          type: integer
+          format: int64
+          example: 850
+          description: Total number of downloads for this plugin from GitHub releases across all versions
+        releases:
+          type: array
+          items:
+            $ref: '#/components/schemas/PluginRelease'
+          description: List of available releases
+      example:
+        id: nf-amazon
+        projectUrl: https://github.com/nextflow-io/nf-amazon
+        provider: Seqera
+        downloadCount: 1250
+        downloadGhCount: 850
+        description: Nextflow plugin for Amazon Web Services (AWS)
+        releases:
+          - version: 1.0.0
+            url: https://github.com/nextflow-io/nf-amazon/releases/download/1.0.0/nf-amazon-1.0.0.jar
+            date: 2023-03-15T10:30:00Z
+            sha512sum: a665a45920422f9d417e4867efdc4fb8a04a1f3fff1fa07e998e86f7f7a27ae3
+            requires: '>=22.10.0'
+            dependsOn: []
+            downloadCount: 425
+            downloadGhCount: 280
+            status: PUBLISHED
+      description: Plugin information with releases
+    PluginDependency:
+      type: object
+      required:
+        - id
+        - releases
+      properties:
+        id:
+          allOf:
+            - $ref: '#/components/schemas/PluginId'
+          example: nf-amazon
+          description: Plugin identifier
+        projectUrl:
+          type: string
+          example: https://github.com/nextflow-io/nf-amazon
+          description: Project URL (repository, documentation, etc.)
+        provider:
+          type: string
+          example: Seqera
+          description: Provider/organization of the plugin
+        releases:
+          type: array
+          items:
+            $ref: '#/components/schemas/ReleaseDependency'
+          description: List of available releases
+      example:
+        id: nf-amazon
+        projectUrl: https://github.com/nextflow-io/nf-amazon
+        provider: Seqera
+        releases:
+          - version: 1.0.0
+            url: https://github.com/nextflow-io/nf-amazon/releases/download/1.0.0/nf-amazon-1.0.0.jar
+            date: 2023-03-15T10:30:00Z
+            sha512sum: a665a45920422f9d417e4867efdc4fb8a04a1f3fff1fa07e998e86f7f7a27ae3
+            requires: '>=22.10.0'
+            dependsOn: []
+            status: PUBLISHED
+      description: |-
+        Minimal plugin model optimized for dependency resolution.
+
+        Contains only essential fields needed by Nextflow to resolve and download plugins.
+        Excludes metadata fields (description) and statistics (downloadCount, downloadGhCount)
+        to minimize response payload size.
+    PluginId:
+      type: string
+      example: nf-amazon
+      description: Plugin identifier
+    PluginMeta:
+      type: object
+      required:
+        - id
+        - downloadCount
+        - downloadGhCount
+      properties:
+        id:
+          allOf:
+            - $ref: '#/components/schemas/PluginId'
+          example: nf-amazon
+          description: Unique plugin identifier
+        downloadCount:
+          type: integer
+          format: int64
+          example: 1250
+          description: Total number of downloads for this plugin across all releases
+        downloadGhCount:
+          type: integer
+          format: int64
+          example: 850
+          description: Total number of downloads for this plugin from GitHub releases across all versions
+      example:
+        id: nf-amazon
+        downloadCount: 1250
+        downloadGhCount: 850
+      description: Plugin metadata information
+    PluginRelease:
+      type: object
+      required:
+        - version
+        - url
+        - date
+        - sha512sum
+        - requires
+        - dependsOn
+        - downloadCount
+        - downloadGhCount
+        - status
+      properties:
+        version:
+          allOf:
+            - $ref: '#/components/schemas/PluginVersion'
+          example: 1.0.0
+          description: Release version
+        url:
+          type: string
+          example: https://github.com/nextflow-io/nf-amazon/releases/download/1.0.0/nf-amazon-1.0.0.jar
+          description: Download URL for the plugin release
+        date:
+          type: string
+          format: date-time
+          example: 2023-03-15T10:30:00Z
+          description: Release date
+        sha512sum:
+          allOf:
+            - $ref: '#/components/schemas/Sha512Sum'
+          example: a665a45920422f9d417e4867efdc4fb8a04a1f3fff1fa07e998e86f7f7a27ae3
+          description: SHA-512 checksum of the plugin binary
+        requires:
+          type: string
+          example: '>=22.10.0'
+          description: Required Nextflow version
+        dependsOn:
+          type: array
+          items:
+            type: string
+          example:
+            - nf-commons@1.0.0
+          description: List of plugin dependencies
+        spec:
+          type: string
+          example: '{"types":[{"name":"MyType","properties":[{"name":"value","type":"string"}]}]}'
+          description: Optional JSON spec containing plugin schema objects
+        downloadCount:
+          type: integer
+          format: int64
+          example: 425
+          description: Number of downloads for this specific release
+        downloadGhCount:
+          type: integer
+          format: int64
+          example: 280
+          description: Number of downloads for this specific release from GitHub
+        status:
+          allOf:
+            - $ref: '#/components/schemas/ReleaseStatus'
+          description: Release status (DRAFT, PUBLISHED, REVOKED)
+        description:
+          type: string
+          example: |-
+            ## Summary
+
+            Nextflow plugin for Amazon Web Services (AWS)...
+
+            ## Get Started
+
+            Add to your nextflow.config...
+
+            ## Examples
+
+            ```groovy
+            aws { region = 'us-east-1' }
+            ```
+          maxLength: 51200
+          description: |-
+            Comprehensive release documentation in Markdown format.
+            Contains Summary, Get Started, and Examples sections.
+      example:
+        version: 1.0.0
+        url: https://github.com/nextflow-io/nf-amazon/releases/download/1.0.0/nf-amazon-1.0.0.jar
+        date: 2023-03-15T10:30:00Z
+        sha512sum: a665a45920422f9d417e4867efdc4fb8a04a1f3fff1fa07e998e86f7f7a27ae3
+        requires: '>=22.10.0'
+        dependsOn: []
+        downloadCount: 425
+        downloadGhCount: 280
+        status: PUBLISHED
+      description: Plugin release information
+    PluginVersion:
+      type: string
+      example: 1.0.0
+      description: Plugin version string
+    PublishModuleReleaseRequest:
+      type: object
+      required:
+        - version
+        - bundle
+      properties:
+        version:
+          type: string
+          example: 1.0.0
+          pattern: ^\d+\.\d+\.\d+(-[a-zA-Z0-9.]+)?(\+[a-zA-Z0-9.]+)?$
+          description: Semantic version for this release (e.g., "1.0.0")
+        bundle:
+          type: string
+          format: byte
+          description: Base64-encoded tar.gz bundle content (max ~1MB uncompressed)
+      description: Request to publish a new module version
+    PublishModuleReleaseResponse:
+      type: object
+      required:
+        - release
+        - downloadUrl
+      properties:
+        release:
+          allOf:
+            - $ref: '#/components/schemas/ModuleRelease'
+          description: The created release
+        downloadUrl:
+          type: string
+          example: https://plugins.nextflow.io/api/v1/modules/nf-core/fastqc/1.0.0/download
+          description: Download URL for the published bundle
+      example:
+        release:
+          id: 01HX7Y8Z9ABC
+          version: 1.0.0
+          checksum: sha256:a3b5c7d9e1f234567890abcdef1234567890abcdef1234567890abcdef123456
+          status: PUBLISHED
+          downloadCount: 0
+          createdAt: 2025-01-20T14:30:00Z
+        downloadUrl: https://plugins.nextflow.io/api/v1/modules/nf-core/fastqc/1.0.0/download
+      description: Response after successful module publish
+    ReleaseDependency:
+      type: object
+      required:
+        - version
+        - url
+        - date
+        - sha512sum
+        - requires
+        - dependsOn
+        - status
+      properties:
+        version:
+          allOf:
+            - $ref: '#/components/schemas/PluginVersion'
+          example: 1.0.0
+          description: Release version
+        url:
+          type: string
+          example: https://github.com/nextflow-io/nf-amazon/releases/download/1.0.0/nf-amazon-1.0.0.jar
+          description: Download URL for the plugin release
+        date:
+          type: string
+          format: date-time
+          example: 2023-03-15T10:30:00Z
+          description: Release date
+        sha512sum:
+          allOf:
+            - $ref: '#/components/schemas/Sha512Sum'
+          example: a665a45920422f9d417e4867efdc4fb8a04a1f3fff1fa07e998e86f7f7a27ae3
+          description: SHA-512 checksum of the plugin binary
+        requires:
+          type: string
+          example: '>=22.10.0'
+          description: Required Nextflow version
+        dependsOn:
+          type: array
+          items:
+            type: string
+          example:
+            - nf-commons@1.0.0
+          description: List of plugin dependencies
+        status:
+          allOf:
+            - $ref: '#/components/schemas/ReleaseStatus'
+          description: Release status (DRAFT, PUBLISHED, REVOKED)
+      example:
+        version: 1.0.0
+        url: https://github.com/nextflow-io/nf-amazon/releases/download/1.0.0/nf-amazon-1.0.0.jar
+        date: 2023-03-15T10:30:00Z
+        sha512sum: a665a45920422f9d417e4867efdc4fb8a04a1f3fff1fa07e998e86f7f7a27ae3
+        requires: '>=22.10.0'
+        dependsOn: []
+        status: PUBLISHED
+      description: |-
+        Minimal release model optimized for dependency resolution.
+
+        Contains only essential fields needed by Nextflow to resolve and download plugins.
+        Excludes metadata fields (description, spec) and statistics (downloadCount, downloadGhCount)
+        to minimize response payload size.
+    ReleaseStatus:
+      type: string
+      enum:
+        - DRAFT
+        - PUBLISHED
+        - REVOKED
+      description: Plugin release status
+    SearchModulesResponse:
+      type: object
+      required:
+        - query
+        - totalResults
+        - results
+      properties:
+        query:
+          type: string
+          example: RNA-seq quality control
+          description: The original search query
+        totalResults:
+          type: integer
+          format: int32
+          example: 3
+          description: Total number of matching modules
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/ModuleSearchResult'
+          description: Search results ranked by relevance
+      description: Search modules response
+    SearchPackagesResponse:
+      type: object
+      required:
+        - results
+        - totalResults
+        - query
+      properties:
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/PackageSearchResult'
+        totalResults:
+          type: integer
+          format: int32
+        query:
+          type: string
+      description: Response model for package search results
+    ServiceInfo:
+      type: object
+      required:
+        - version
+        - commitId
+      properties:
+        version:
+          type: string
+          example: 0.2.0
+          description: Service version
+        commitId:
+          type: string
+          example: abc123def456
+          description: Git commit ID
+      example:
+        version: 0.2.0
+        commitId: abc123def456
+      description: Service information
+    ServiceInfoResponse:
+      type: object
+      required:
+        - serviceInfo
+      properties:
+        serviceInfo:
+          $ref: '#/components/schemas/ServiceInfo'
+      description: Service information response
+    Sha512Sum:
+      type: string
+      example: a665a45920422f9d417e4867efdc4fb8a04a1f3fff1fa07e998e86f7f7a27ae3
+      description: SHA-512 checksum in hexadecimal format
+    UploadPluginReleaseResponse:
+      type: object
+      required:
+        - pluginRelease
+      properties:
+        pluginRelease:
+          $ref: '#/components/schemas/PluginRelease'
+      description: Response for completed plugin release (after artifact upload)
+    Versions:
+      type: string
+      enum:
+        - 0.14.0
+      description: |-
+        API versions
+
+        Following semantic versioning:
+        - 1.0.0: Initial stable API

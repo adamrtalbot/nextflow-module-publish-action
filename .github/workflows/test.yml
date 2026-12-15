@@ -6,14 +6,34 @@ on:
   pull_request:
 
 jobs:
+  unit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+      - name: Check dist is up to date
+        run: git diff --exit-code dist || (echo "::error::dist/ is stale. Run npm run build and commit it." && exit 1)
+
   dry-run:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: ./
+      - id: publish
+        uses: ./
         with:
-          path: test/modules/testorg/hello
+          path: test/modules
           dry-run: true
+      - name: Check result
+        env:
+          RESULTS: ${{ steps.publish.outputs.results }}
+        run: test "$(jq -r '.[0].status' <<< "$RESULTS")" = new
 
   invalid-fails:
     runs-on: ubuntu-latest
@@ -24,6 +44,6 @@ jobs:
         uses: ./
         continue-on-error: true
         with:
-          path: test/modules/testorg/hello
+          path: test/modules
           dry-run: true
       - run: test "${{ steps.publish.outcome }}" = "failure"

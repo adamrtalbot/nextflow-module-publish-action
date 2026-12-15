@@ -1,0 +1,2 @@
+dist/** -diff linguist-generated=true
+src/api/schema.d.ts linguist-generated=true

@@ -1,17 +1,12 @@
-# Publish Nextflow module
+# Publish Nextflow modules
 
-> [!WARNING]
-> This action is a draft. It has not published a module to the registry yet, and its inputs may change.
+Publishes Nextflow modules to the [Nextflow module registry](https://registry.nextflow.io).
 
-A GitHub Action that publishes a Nextflow module to the [Nextflow module registry](https://registry.nextflow.io) with `nextflow module publish`.
-
-Each run publishes one module, exactly as its `meta.yml` describes it. If the publish fails for any reason, including a version the registry already has, the step fails. To publish several modules, use a matrix: each module gets its own job, and "Re-run failed jobs" retries only the ones that failed.
+It finds every folder under `path` with a `main.nf` and `meta.yml`, publishes the versions the registry doesn't have, and skips the ones it already has. One failed module doesn't stop the others. The step fails at the end if any module failed, and the job summary says why.
 
 ## Usage
 
-1. [Claim a namespace](https://registry.nextflow.io) and create a registry access token.
-2. Add the token as a repository secret named `NXF_REGISTRY_TOKEN`.
-3. Add a workflow:
+Add your registry token as a repository secret named `NXF_REGISTRY_TOKEN`, then:
 
 ```yaml
 name: Publish modules
@@ -24,40 +19,104 @@ on:
 jobs:
   publish:
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        module:
-          - modules/myorg/hello
-          - modules/myorg/goodbye
     steps:
       - uses: actions/checkout@v7
       - uses: adamrtalbot/nextflow-module-publish-action@main
         with:
-          path: ${{ matrix.module }}
+          path: modules
           token: ${{ secrets.NXF_REGISTRY_TOKEN }}
-          # Validate on pull requests, publish on push to main
           dry-run: ${{ github.event_name == 'pull_request' }}
 ```
 
-GitHub withholds secrets from fork pull requests, so run those in dry-run mode as shown above. `fail-fast: false` stops one failed module from cancelling the others.
+Pull requests do a dry run: they list what would be published without uploading, and need no token. Pushes to `main` publish.
+
+To change a published module, bump its version. Publishing the same version with different files fails.
+
+### Only changed modules
+
+Set `changed-only: true` to publish only modules changed since the pull request base or the previous push. Runs with nothing to compare against, such as `workflow_dispatch` or `schedule`, fail unless you set `since` to a branch or commit SHA.
+
+### nf-core modules
+
+nf-core modules have no namespace, version or license in `meta.yml`. Fill them in with inputs:
+
+```yaml
+    steps:
+      - uses: actions/checkout@v7
+      - id: sha
+        run: echo "short=${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+      - uses: adamrtalbot/nextflow-module-publish-action@main
+        with:
+          path: modules/nf-core
+          changed-only: true
+          namespace: nf-core
+          version: 0.0.0-${{ steps.sha.outputs.short }}
+          license: MIT License
+          generate-readme: true
+          token: ${{ secrets.NXF_REGISTRY_TOKEN }}
+          dry-run: ${{ github.event_name == 'pull_request' }}
+```
+
+`modules/nf-core/bwa/mem` publishes as `nf-core/bwa/mem`. Keep `changed-only` on, or every module gets a new version on every run.
 
 ## Inputs
 
 | Input | Default | Description |
 | --- | --- | --- |
-| `path` | | Path to the module directory. Required. |
+| `path` | `.` | Module folders, or folders to search, one per line. |
 | `token` | | Registry access token. Required when `dry-run` is false. |
-| `dry-run` | `true` | Validate without uploading. Set to `false` to publish. |
-| `schema` | | URL or local path of a JSON schema to validate `meta.yml` against, instead of the registry default. |
-| `nextflow-version` | `latest-stable` | Nextflow version to install. |
+| `dry-run` | `false` | List what would be published without uploading. |
+| `changed-only` | `false` | Only publish modules changed since the base commit. |
+| `since` | | Branch or commit SHA to compare against. Defaults to the pull request base or the previous push. |
+| `kind` | | Only publish `Process` or `Workflow` modules. |
+| `namespace` | | Namespace for modules without one. |
+| `version` | | Version for modules without one. |
+| `license` | | License for modules without one. |
+| `generate-readme` | `false` | Generate a README from `meta.yml` for modules without one. |
+| `registry-url` | `https://registry.nextflow.io/api` | Registry API URL. |
 
-## Module requirements
+## Outputs
 
-Each module needs what `nextflow module publish` requires:
+| Output | Description |
+| --- | --- |
+| `modules` | JSON array of selected module folders. |
+| `results` | JSON array of `{path, name, version, status, checksum}`, one per module. |
+| `published` | JSON array of `name@version` published by this run. |
 
-- `main.nf`
-- `README.md`
-- `meta.yml` with `name` (as `namespace/name`), `version`, `description` and `license`, valid against the [module schema](https://github.com/nextflow-io/schemas)
+`status` is one of `new`, `published`, `unchanged`, `invalid`, `conflict`, `error` or `failed`. The last four fail the step.
 
-`nextflow module create` scaffolds a valid module, and `nextflow module spec` generates `meta.yml` from an existing `main.nf`.
+## Example output
+
+A pull request dry run logs one line per module:
+
+```
+Selected 2 module(s)
+new       acme/fastqc@1.1.0 (modules/fastqc)
+unchanged acme/multiqc@1.2.0 (modules/multiqc)
+```
+
+`new` means the registry doesn't have that version yet, so the push to `main` will publish it:
+
+```
+Published acme/fastqc@1.1.0
+published acme/fastqc@1.1.0 (modules/fastqc)
+```
+
+A module that fails is annotated on its `meta.yml`, and the step fails at the end:
+
+```
+conflict  acme/bwa/mem@1.0.0 (modules/bwa/mem)
+Error: acme/bwa/mem@1.0.0 is already published with different content (registry sha256:…). Bump the version in meta.yml.
+Error: 1 of 3 module(s) failed
+```
+
+The job summary lists every module that isn't `unchanged`, with its status and any registry error.
+
+The `results` output for the dry run above:
+
+```json
+[
+  {"path": "modules/fastqc", "name": "acme/fastqc", "version": "1.1.0", "status": "new", "checksum": "sha256:…"},
+  {"path": "modules/multiqc", "name": "acme/multiqc", "version": "1.2.0", "status": "unchanged", "checksum": "sha256:…"}
+]
+```

@@ -1,45 +1,63 @@
-name: Publish Nextflow module
-description: Publish one Nextflow module to the Nextflow module registry with nextflow module publish.
+name: Publish Nextflow modules
+description: Find and publish Nextflow modules to the Nextflow module registry, skipping versions already published.
 branding:
   icon: upload-cloud
   color: green
 
 inputs:
   path:
-    description: Path to the module directory (the folder containing main.nf and meta.yml).
-    required: true
+    description: Module directories, or folders to search for modules, one per line.
+    required: false
+    default: "."
   token:
-    description: Nextflow registry access token. Store it as a repository secret.
+    description: Registry access token. Required when dry-run is false.
     required: false
     default: ""
   dry-run:
-    description: Validate the module without uploading. Set to false to publish.
+    description: Check the registry without uploading.
     required: false
-    default: "true"
-  schema:
-    description: URL or local path of a JSON schema to validate meta.yml against, instead of the registry default.
+    default: "false"
+  changed-only:
+    description: Only select modules with files changed since the base commit (PR base, previous push, or `since`). Fails when there is no base commit, e.g. on workflow_dispatch, unless `since` is set.
+    required: false
+    default: "false"
+  since:
+    description: Branch name or commit SHA to compare against when changed-only is true. Defaults to the PR base or the previous push.
     required: false
     default: ""
-  nextflow-version:
-    description: Nextflow version to install.
+  kind:
+    description: Publish only `Process` or `Workflow` modules (exact case), as each meta.yml declares. Empty publishes both; any other value fails the step.
     required: false
-    default: latest-stable
+    default: ""
+  namespace:
+    description: Namespace for module names that have none. Below a folder of that name, the name follows the path (modules/nf-core/bwa/mem gives nf-core/bwa/mem); elsewhere it is prefixed (fastqc gives nf-core/fastqc).
+    required: false
+    default: ""
+  version:
+    description: Version for modules whose meta.yml has none, e.g. 0.0.0- followed by a short commit SHA. Pair it with changed-only, or every module gets a new version on every run.
+    required: false
+    default: ""
+  license:
+    description: License for modules whose meta.yml has none.
+    required: false
+    default: ""
+  generate-readme:
+    description: Generate a README.md from meta.yml for modules that have none (the repository is not changed).
+    required: false
+    default: "false"
+  registry-url:
+    description: Registry API URL.
+    required: false
+    default: https://registry.nextflow.io/api
+
+outputs:
+  modules:
+    description: JSON array of selected module directories.
+  results:
+    description: JSON array of {path, name, version, status, checksum} for every selected module.
+  published:
+    description: JSON array of name@version published by this run.
 
 runs:
-  using: composite
-  steps:
-    - uses: nf-core/setup-nextflow@v3
-      with:
-        version: ${{ inputs.nextflow-version }}
-
-    - shell: bash
-      env:
-        NXF_REGISTRY_TOKEN: ${{ inputs.token }}
-        MODULE_PATH: ${{ inputs.path }}
-        DRY_RUN: ${{ inputs.dry-run }}
-        SCHEMA: ${{ inputs.schema }}
-      run: |
-        args=("$MODULE_PATH")
-        [[ "$DRY_RUN" == "true" ]] && args+=(-dry-run)
-        [[ -n "$SCHEMA" ]] && args+=(-schema "$SCHEMA")
-        nextflow module publish "${args[@]}"
+  using: node24
+  main: dist/index.js
