@@ -1,8 +1,5 @@
 # Publish Nextflow modules
 
-> [!WARNING]
-> Draft. Inputs may change.
-
 Publishes Nextflow modules to the [Nextflow module registry](https://registry.nextflow.io).
 
 It finds every folder under `path` with a `main.nf` and `meta.yml`, publishes the versions the registry doesn't have, and skips the ones it already has. One failed module doesn't stop the others. The step fails at the end if any module failed, and the job summary says why.
