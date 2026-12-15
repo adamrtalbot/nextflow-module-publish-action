@@ -6,7 +6,8 @@ import { message, type Registry, RegistryError, type Release } from "./registry.
  * - `new`: not in the registry; published unless this is a dry run
  * - `published`: published by this run
  * - `unchanged`: already in the registry with the same content, nothing to do
- * - `invalid`: meta.yml is missing, unreadable, or has no name or version
+ * - `invalid`: meta.yml is missing, unreadable, or has no name or version, or another module
+ *   in this run has the same name and version
  * - `conflict`: the registry has this version with different content, or revoked it
  * - `error`: the registry could not be checked
  * - `failed`: the registry rejected the upload; the message is the registry's
@@ -38,27 +39,45 @@ export function isFailure(result: Result): boolean {
 /**
  * Publish each module as it is, skipping versions the registry already has with the same
  * content. Modules are independent: one failing does not stop the others, and the registry
- * does the validation, so its error is what gets reported.
+ * does the validation, so its error is what gets reported. The exception is two modules that
+ * resolve to the same name and version: neither is published, as which one wins is arbitrary.
  */
 export async function run(options: RunOptions): Promise<Result[]> {
   const log = options.log ?? (() => {});
-  return mapLimit(options.modules, options.concurrency ?? 8, async (path) => {
+  const limit = options.concurrency ?? 8;
+  const staged = await mapLimit(options.modules, limit, async (path) => {
     const result: Result = { path, name: "", version: "", status: "invalid", messages: [] };
-    let staged: StagedModule;
-    let bundle: Buffer;
     try {
-      staged = await stageModule(path, options.defaults);
-      Object.assign(result, { name: staged.name, version: staged.version });
-      bundle = createBundle(staged.files);
+      const module = await stageModule(path, options.defaults);
+      Object.assign(result, { name: module.name, version: module.version });
+      const bundle = createBundle(module.files);
+      result.checksum = checksum(bundle);
+      return { result, module, bundle };
     } catch (error) {
       result.messages.push(message(error));
+      return { result };
+    }
+  });
+
+  const paths = new Map<string, string[]>();
+  for (const { result, module } of staged) {
+    if (!module) continue;
+    const ref = `${result.name}@${result.version}`;
+    paths.set(ref, [...(paths.get(ref) ?? []), result.path]);
+  }
+
+  return mapLimit(staged, limit, async ({ result, module, bundle }) => {
+    if (!module || !bundle) return result;
+    const ref = `${module.name}@${module.version}`;
+    const others = paths.get(ref)!.filter((p) => p !== result.path);
+    if (others.length) {
+      result.messages.push(`${ref} is also defined by ${others.join(", ")}. Give each module its own name or version.`);
       return result;
     }
-    result.checksum = checksum(bundle);
-    result.status = await check(options.registry, staged, result);
+    result.status = await check(options.registry, module, result);
     if (result.status === "new" && !options.dryRun) {
-      result.status = await publish(options.registry, staged, bundle, result);
-      if (result.status === "published") log(`Published ${staged.name}@${staged.version}`);
+      result.status = await publish(options.registry, module, bundle, result);
+      if (result.status === "published") log(`Published ${ref}`);
     }
     return result;
   });

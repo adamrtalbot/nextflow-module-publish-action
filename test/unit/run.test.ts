@@ -156,12 +156,21 @@ describe("run", () => {
     const [result] = await run(options([dir!], { defaults: { namespace: "nf-core" } }));
     expect(result).toMatchObject({ status: "invalid", messages: ["meta.yml has no name"] });
   });
-  it("reports the second of two modules with the same name and version", async () => {
+  it("publishes neither of two modules with the same name and version, in a dry run too", async () => {
     registry = await fakeRegistry();
-    const dirs = repo({ a: moduleFiles("acme/hello"), b: moduleFiles("acme/hello", { "main.nf": "different" }) });
-    const results = await run(options(dirs, { concurrency: 1 }));
-    expect(results.map((r) => r.status)).toEqual(["published", "conflict"]);
-    expect(results[1]!.messages[0]).toContain("different content");
+    const dirs = repo({
+      "modules/nf-core/foo": moduleFiles("foo"),
+      "subworkflows/nf-core/foo": moduleFiles("foo", { "main.nf": "different" }),
+      ok: moduleFiles("acme/ok"),
+    });
+    for (const dryRun of [true, false]) {
+      const results = await run(options(dirs, { dryRun, defaults: { namespace: "nf-core" } }));
+      expect(results.map((r) => r.status)).toEqual(["invalid", "invalid", dryRun ? "new" : "published"]);
+      expect(results[0]!.messages).toEqual([expect.stringContaining(dirs[1]!)]);
+      expect(results[1]!.messages).toEqual([expect.stringContaining(dirs[0]!)]);
+    }
+    expect(posts().map((c) => c.url)).toEqual(["/api/v1/modules/acme%2Fok"]);
+    expect(registry.calls.some((c) => c.url.includes("foo"))).toBe(false);
   });
   it("fills a missing namespace, version and license, nf-core style", async () => {
     registry = await fakeRegistry();

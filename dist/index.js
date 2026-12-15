@@ -27433,23 +27433,38 @@ function isFailure(result) {
 async function run2(options) {
   const log = options.log ?? (() => {
   });
-  return mapLimit(options.modules, options.concurrency ?? 8, async (path) => {
+  const limit = options.concurrency ?? 8;
+  const staged = await mapLimit(options.modules, limit, async (path) => {
     const result = { path, name: "", version: "", status: "invalid", messages: [] };
-    let staged;
-    let bundle;
     try {
-      staged = await stageModule(path, options.defaults);
-      Object.assign(result, { name: staged.name, version: staged.version });
-      bundle = createBundle(staged.files);
+      const module = await stageModule(path, options.defaults);
+      Object.assign(result, { name: module.name, version: module.version });
+      const bundle = createBundle(module.files);
+      result.checksum = checksum(bundle);
+      return { result, module, bundle };
     } catch (error2) {
       result.messages.push(message(error2));
+      return { result };
+    }
+  });
+  const paths = /* @__PURE__ */ new Map();
+  for (const { result, module } of staged) {
+    if (!module) continue;
+    const ref = `${result.name}@${result.version}`;
+    paths.set(ref, [...paths.get(ref) ?? [], result.path]);
+  }
+  return mapLimit(staged, limit, async ({ result, module, bundle }) => {
+    if (!module || !bundle) return result;
+    const ref = `${module.name}@${module.version}`;
+    const others = paths.get(ref).filter((p) => p !== result.path);
+    if (others.length) {
+      result.messages.push(`${ref} is also defined by ${others.join(", ")}. Give each module its own name or version.`);
       return result;
     }
-    result.checksum = checksum(bundle);
-    result.status = await check(options.registry, staged, result);
+    result.status = await check(options.registry, module, result);
     if (result.status === "new" && !options.dryRun) {
-      result.status = await publish(options.registry, staged, bundle, result);
-      if (result.status === "published") log(`Published ${staged.name}@${staged.version}`);
+      result.status = await publish(options.registry, module, bundle, result);
+      if (result.status === "published") log(`Published ${ref}`);
     }
     return result;
   });
